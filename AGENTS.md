@@ -236,45 +236,23 @@ Claude Code를 만든 Boris Cherny는 자신의 팀 지침서를 약 100줄 수�
 
 ## 10. 프로젝트 정보 (Project Context)
 
-**프로젝트별로 이 내용을 작성한다. 구체적으로 작성하며 해당하지 않는 부분은 삭제한다.**
+차고노트의 구현 현황과 확정 요구사항은 [HANDOFF.md](HANDOFF.md), 설치와 실행 방법은 [README.md](README.md)를 참조한다.
 
-### 기술 스택 (Stack)
+- 도구: Node.js 20 이상, npm. 웹 UI는 HTML·CSS·JavaScript, Android 앱은 Java와 WebView를 사용한다.
+- 설치 및 실행: 저장소 루트에서 `npm ci` 후 `npm run dev`.
+- 검증: `npm run check`, `npm test`, `npm run build:web`. 단일 테스트 파일은 `node --test tests/app.test.mjs`로 실행한다.
+- 경로: 공통 UI·로직은 `web/`, 네이티브 기능은 `android/`, 개발 도구는 `scripts/`, 회귀 테스트는 `tests/`에 둔다.
 
-- 프로그래밍 언어 및 버전:
-- 프레임워크:
-- 패키지 관리자:
-- 런타임 및 배포 대상:
+# 차고노트 개발 지침
 
-### 명령어 (Commands)
-
-- 설치: `TODO`
-- 빌드: `TODO`
-- 전체 테스트: `TODO`
-- 단일 파일 테스트: `TODO`
-- Lint 검사: `TODO`
-- 타입 검사: `TODO`
-- 로컬 실행: `TODO`
-
-반복 개발 과정에서는 단일 파일 또는 단일 테스트 실행을 우선한다.
-
-전체 테스트 모음은 최종 검증 단계에서 실행한다.
-
-### 파일 구조 (Layout)
-
-- 소스코드 위치: `TODO`
-- 테스트 코드 위치: `TODO`
-- 수정 금지 위치: `TODO` (자동 생성 코드, 외부에서 가져온 의존성, 레거시 영역)
-
-### 해당 저장소에만 적용되는 규칙 (Repository-specific Conventions)
-
-- 이름 지정 규칙: `TODO`
-- Import 스타일: `TODO`
-- 오류 처리 패턴: `TODO`
-- 테스트 패턴 및 프레임워크: `TODO`
-
-### 금지 사항 (Forbidden)
-
-- `TODO`: 합리적으로 보이지만 이 프로젝트를 망가뜨릴 수 있는 작업.
+기능과 UI의 원본은 web/에 둡니다. 웹을 먼저 수정하고 PC와 모바일 너비에서 확인합니다.
+작업 요청에 APK 제작이 명시된 경우에만 npm run build:apk를 실행합니다.
+npm run build:web와 npm run prepare:android는 APK를 제작하지 않습니다.
+Android용 화면 파일은 prepare:android가 생성합니다. 생성된 assets/web를 직접 수정하지 않습니다.
+Android 파일 선택과 디바이스 기능은 web/platform.js와 android/의 모듈로 연결합니다.
+app.chagonote.mobile 패키지와 https://appassets.androidplatform.net/index.html 주소를 유지합니다.
+garage-note-v1 저장 키와 기존 version:1 JSON을 호환하고, 새 스키마를 읽기 전에 이전 데이터를 보관합니다.
+기존 Android 업데이트는 원래 서명키를 사용합니다. 서명키와 암호는 Git에 넣지 않습니다.
 
 ---
 

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+android/app/src/main/assets/web/
+android/build/
+android/toolchain/
+android/signing/
+release/
+*.apk
+*.idsig
+*.p12
+*.jks
+*.keystore
