@@ -303,3 +303,88 @@ test("Android bridge migrates legacy WebView storage once, then uses canonical n
   a.close();
   b.close();
 });
+
+test("Rebel 1100 DCT registers ordered maintenance and retains changes across reload",() => {
+  const a = app();
+  const original = JSON.parse(JSON.stringify(a.q.get()));
+  const bike = create(a,"bike","혼다","레블 1100 DCT",1000);
+  assert.equal(bike.engineCc,1084);
+  function details(instance) {
+    const el = instance.d.createElement("div");
+    el.innerHTML = instance.q.vehiclesPage(bike.id);
+    return el;
+  }
+  const screen = details(a);
+  assert.match(screen.textContent,/HONDA Rebel 1100 DCT \(CMX1100D\)/);
+  const [primary,other] = screen.querySelectorAll(".maintenance-list");
+  const titles = list => Array.from(list.querySelectorAll(".maintenance-title strong"),node => node.textContent);
+  assert.deepEqual(titles(primary),[
+    "엔진오일 교체","엔진오일 필터 교체","DCT 클러치 오일필터 교체","체인 윤활","앞 타이어","뒤 타이어","앞 브레이크 패드","뒤 브레이크 패드","엔진 에어필터 교체","점화플러그 점검","점화플러그 교체","냉각수 교체","브레이크액 교체","구동 체인 장력 점검","구동 체인 교체","앞 스프로킷","뒤 스프로킷","앞 브레이크 디스크","뒤 브레이크 디스크","DCT 주차 브레이크 점검","밸브 간극 점검"
+  ]);
+  assert.deepEqual(titles(other),[
+    "초기 정비","체인 슬라이더 점검","배터리","앞 타이어 공기압","뒤 타이어 공기압","연료호스","스로틀 작동 상태","엔진 공회전 상태","크랭크케이스 브리더 청소","냉각 계통","앞 서스펜션","뒤 서스펜션","스티어링 베어링","앞 포크 오일·오일씰","앞 휠 베어링","뒤 휠 베어링","전조등","방향지시등","후미등·제동등","경음기","사이드스탠드","볼트·너트 체결 상태"
+  ]);
+  assert.deepEqual(Array.from(screen.querySelectorAll('[data-priority="highest"]')),Array.from(primary.children).slice(0,8));
+  const keys = a.q.maintenanceKeys(bike);
+  assert.equal(new Set(keys).size,43);
+  const intervals = keys.map(key => {
+    const {km,months} = a.q.maintenanceStatus(bike,key).rule;
+    return [km,months];
+  });
+  const distanceOnly = km => [km,null];
+  const monthsOnly = months => [null,months];
+  const none = [null,null];
+  const both = [12000,12];
+  assert.deepEqual(Array.from(intervals),[
+    ...[3000,6000,6000,1000].map(distanceOnly),none,none,none,none,
+    ...[24000,24000,48000].map(distanceOnly),monthsOnly(36),monthsOnly(24),distanceOnly(1000),
+    none,none,none,none,none,distanceOnly(12000),distanceOnly(24000),
+    distanceOnly(1000),distanceOnly(12000),none,none,none,both,both,both,distanceOnly(12000),
+    both,both,both,both,none,none,none,none,none,none,none,both,both
+  ]);
+  assert.match(other.children[0].textContent,/최초 1,000 km/);
+  assert.match(other.children[2].textContent,/상태 기준/);
+  assert.match(other.children[3].textContent,/주행 전/);
+  assert.match(other.children[4].textContent,/주행 전/);
+
+  const ref = key => bike.id + ":" + key;
+  const schedule = key => a.q.allSchedules().find(row => row.vehicleId === bike.id && row.maintenanceKey === key);
+  assert.equal(a.q.scheduleInfo(schedule("rebelInitial")).status,"due");
+  a.q.actions["record-maintenance"](ref("rebelInitial"));
+  field(a,"odometer").value = "1000";
+  sendForm(a);
+  submit(a);
+  assert.equal(schedule("rebelInitial"),undefined);
+  assert.match(details(a).querySelectorAll(".maintenance-list")[1].children[0].textContent,/완료/);
+
+  a.q.actions["record-maintenance"](ref("rebelFuelHose"));
+  field(a,"odometer").value = "1000";
+  sendForm(a);
+  submit(a);
+  assert.equal(schedule("rebelFuelHose").targetKm,13000);
+  assert.ok(schedule("rebelFuelHose").dueDate);
+  assert.equal(a.q.scheduleInfo({...schedule("rebelFuelHose"),dueDate:a.q.today()}).status,"due");
+
+  a.q.actions["edit-maintenance-rule"](ref("rebelDctFilter"));
+  field(a,"km").value = "6500";
+  submit(a);
+  a.q.actions["edit-maintenance-rule"](ref("rebelBattery"));
+  field(a,"months").value = "6";
+  submit(a);
+  a.q.actions["edit-maintenance-rule"](ref("rebelBattery"));
+  field(a,"months").value = "";
+  submit(a);
+  a.q.vehicleDialog(bike.id);
+  submit(a);
+  const reloaded = app({data:a.w.localStorage.getItem("garage-note-v1")});
+  const saved = reloaded.q.get().vehicles.find(row => row.id === bike.id);
+  assert.equal(reloaded.q.maintenanceStatus(saved,"rebelDctFilter").rule.km,6500);
+  assert.equal(reloaded.q.maintenanceStatus(saved,"rebelBattery").rule.months,null);
+  assert.deepEqual(Array.from(reloaded.q.maintenanceKeys(saved)),Array.from(keys));
+  assert.equal(details(reloaded).querySelectorAll(".maintenance-row").length,43);
+  assert.equal(reloaded.q.allSchedules().some(row => row.maintenanceKey === "rebelInitial"),false);
+  assert.deepEqual(JSON.parse(JSON.stringify(reloaded.q.get().vehicles.filter(row => row.id !== bike.id))),original.vehicles);
+  assert.deepEqual(JSON.parse(JSON.stringify(reloaded.q.get().records.filter(row => row.vehicleId !== bike.id))),original.records);
+  reloaded.close();
+  a.close();
+});

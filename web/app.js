@@ -53,7 +53,64 @@ const pages = {
 
 const STORAGE_KEY = "garage-note-v1";
 const CUSTOM_VEHICLE = "__custom__";
+const rebel1100Dct = {
+  manufacturer:"HONDA", model:"Rebel 1100 DCT", code:"CMX1100D",
+  engineCc:1084, transmission:"DCT", drive:"체인", cooling:"수랭식",
+  primary:[
+    ["oil","엔진오일 교체","oil",3000,null],
+    ["rebelOilFilter","엔진오일 필터 교체","filter",6000,null],
+    ["rebelDctFilter","DCT 클러치 오일필터 교체","filter",6000,null],
+    ["rebelChainLube","체인 윤활","drive",1000,null],
+    ["rebelFrontTire","앞 타이어","tire",null,null,"condition"],
+    ["rebelRearTire","뒤 타이어","tire",null,null,"condition"],
+    ["rebelFrontPad","앞 브레이크 패드","brake",null,null,"condition"],
+    ["rebelRearPad","뒤 브레이크 패드","brake",null,null,"condition"],
+    ["rebelAirFilter","엔진 에어필터 교체","filter",24000,null],
+    ["rebelPlugCheck","점화플러그 점검","inspection",24000,null],
+    ["rebelPlugReplace","점화플러그 교체","inspection",48000,null],
+    ["rebelCoolant","냉각수 교체","inspection",null,36],
+    ["rebelBrakeFluid","브레이크액 교체","brake",null,24],
+    ["rebelChainTension","구동 체인 장력 점검","drive",1000,null],
+    ["rebelChainReplace","구동 체인 교체","drive",null,null,"condition"],
+    ["rebelFrontSprocket","앞 스프로킷","drive",null,null,"condition"],
+    ["rebelRearSprocket","뒤 스프로킷","drive",null,null,"condition"],
+    ["rebelFrontDisc","앞 브레이크 디스크","brake",null,null,"condition"],
+    ["rebelRearDisc","뒤 브레이크 디스크","brake",null,null,"condition"],
+    ["rebelParkingBrake","DCT 주차 브레이크 점검","brake",12000,null],
+    ["rebelValveClearance","밸브 간극 점검","inspection",24000,null]
+  ],
+  other:[
+    ["rebelInitial","초기 정비","inspection",1000,null,"once"],
+    ["rebelChainSlider","체인 슬라이더 점검","drive",12000,null],
+    ["rebelBattery","배터리","electrical",null,null,"condition"],
+    ["rebelFrontPressure","앞 타이어 공기압","tire",null,null,"preRide"],
+    ["rebelRearPressure","뒤 타이어 공기압","tire",null,null,"preRide"],
+    ["rebelFuelHose","연료호스","inspection",12000,12],
+    ["rebelThrottle","스로틀 작동 상태","inspection",12000,12],
+    ["rebelIdle","엔진 공회전 상태","inspection",12000,12],
+    ["rebelBreather","크랭크케이스 브리더 청소","inspection",12000,null],
+    ["rebelCoolingSystem","냉각 계통","inspection",12000,12],
+    ["rebelFrontSuspension","앞 서스펜션","inspection",12000,12],
+    ["rebelRearSuspension","뒤 서스펜션","inspection",12000,12],
+    ["rebelSteering","스티어링 베어링","inspection",12000,12],
+    ["rebelFork","앞 포크 오일·오일씰","inspection",null,null,"condition"],
+    ["rebelFrontBearing","앞 휠 베어링","inspection",null,null,"condition"],
+    ["rebelRearBearing","뒤 휠 베어링","inspection",null,null,"condition"],
+    ["rebelHeadlight","전조등","electrical",null,null,"condition"],
+    ["rebelSignals","방향지시등","electrical",null,null,"condition"],
+    ["rebelTailLight","후미등·제동등","electrical",null,null,"condition"],
+    ["rebelHorn","경음기","electrical",null,null,"condition"],
+    ["rebelSideStand","사이드스탠드","inspection",12000,12],
+    ["rebelFasteners","볼트·너트 체결 상태","inspection",12000,12]
+  ]
+};
+const maintenanceModeLabels = {condition:"상태 기준",preRide:"주행 전"};
+const rebelGroups = [rebel1100Dct.primary,rebel1100Dct.other];
+const [rebelPrimaryKeys,rebelOtherKeys] = rebelGroups.map(group => group.map(([key]) => key));
+const rebelPriorityKeys = new Set(rebelPrimaryKeys.slice(0,8));
 const maintenanceItems = {
+  ...Object.fromEntries(rebelGroups.flat().slice(1).map(([key,title,category,km,months,mode]) =>
+    [key,{title,category,bike:[km,months],mode}])),
   oil:{title:"엔진오일 교체",category:"oil"},
   tires:{title:"타이어 상태·공기압 점검",category:"tire",car:[10000,6],bike:[3000,3]},
   brakes:{title:"브레이크 점검",category:"brake",car:[10000,12],bike:[6000,6]},
@@ -183,7 +240,8 @@ function validateBackup(data) {
       if (key === "oil" || !hasOwn(maintenanceItems,key)) continue;
       if (!rule || typeof rule.enabled !== "boolean" ||
           !(rule.km === null || positive(rule.km,999999)) ||
-          !(rule.months === null || positive(rule.months,120)) || (rule.km === null && rule.months === null)) error();
+          !(rule.months === null || positive(rule.months,120)) ||
+          (rule.km === null && rule.months === null && !maintenanceModeLabels[maintenanceItems[key].mode])) error();
       maintenanceRules[key] = {enabled:rule.enabled,km:rule.km,months:rule.months};
     }
     return {id:vehicle.id, type:vehicle.type, name:vehicle.name, year:vehicle.year, odometer:vehicle.odometer,
@@ -294,7 +352,12 @@ const byDate = (a,b) => b.date.localeCompare(a.date) || b.odometer - a.odometer 
 const statusLabels = {overdue:"기한 초과", due:"정비 시점", soon:"정비 임박", planned:"예정", done:"완료"};
 const manualAlerts = {alertKm:1000, alertDays:30};
 
+function isRebel1100Dct(vehicle) {
+  return vehicle.type === "bike" && vehicle.brand === "혼다" && vehicle.model === "레블 1100 DCT";
+}
+
 function oilPolicy(vehicle) {
+  if (isRebel1100Dct(vehicle)) return {km:3000, months:null, alertKm:300, alertDays:30};
   if (vehicle.type === "car") return {km:10000, months:12, ...manualAlerts};
   const cc = vehicle.engineCc;
   const km = cc === null || cc <= 125 || cc >= 1000 ? 3000 : cc <= 250 ? 4000 : 5000;
@@ -358,6 +421,7 @@ function isElectric(vehicle) {
 }
 
 function maintenanceKeys(vehicle) {
+  if (isRebel1100Dct(vehicle)) return [...rebelPrimaryKeys,...rebelOtherKeys];
   const electric = isElectric(vehicle);
   const car = vehicle.type === "car";
   const {brand,model} = identifiedModel(vehicle);
@@ -425,20 +489,28 @@ function matchingMaintenance(record) {
 function maintenanceRule(vehicle,key) {
   if (key === "oil") return {...(vehicle.oilRule ?? oilPolicy(vehicle)),enabled:vehicle.oilAuto};
   const [km,months] = maintenanceItems[key][vehicle.type];
-  return vehicle.maintenanceRules?.[key] ?? {km,months,enabled:true};
+  const saved = vehicle.maintenanceRules?.[key];
+  const previous = key === "rebelBrakeFluid" ? vehicle.maintenanceRules?.brakeFluid : null;
+  return saved ?? previous ?? {km,months,enabled:true};
 }
 
 function maintenanceStatus(vehicle,key) {
   const rule = maintenanceRule(vehicle,key);
   const now = today();
+  const matchingKeys = key === "drive" ? ["drive","chain","cvtBelt","belt","shaft"] :
+    key === "rebelBrakeFluid" ? [key,"brakeFluid"] : [key];
   const last = state.records.filter(record => record.vehicleId === vehicle.id && record.date <= now &&
-    (key === "drive" ? ["drive","chain","cvtBelt","belt","shaft"].includes(record.maintenanceKey) : record.maintenanceKey === key)).sort(byDate)[0];
+    matchingKeys.includes(record.maintenanceKey)).sort(byDate)[0];
   if (key === "oil") return {rule,last,schedule:oilSchedule(vehicle)};
-  if (!rule.enabled || !last) return {rule,last,schedule:null};
-  const {title,category} = maintenanceItems[key];
+  const {title,category,mode} = maintenanceItems[key];
+  const once = mode === "once";
+  if (!rule.enabled || (rule.km === null && rule.months === null) || (once ? last : !last)) {
+    return {rule,last,schedule:null};
+  }
+  const basis = once ? {date:vehicle.registeredDate,odometer:0} : last;
   return {rule,last,schedule:{vehicleId:vehicle.id, maintenanceKey:key, title, category, automatic:true,
-    targetKm:rule.km === null ? null : last.odometer + rule.km,
-    dueDate:rule.months === null ? "" : addMonths(last.date,rule.months),
+    targetKm:rule.km === null ? null : basis.odometer + rule.km,
+    dueDate:rule.months === null ? "" : addMonths(basis.date,rule.months), basis,
     completionRecordId:null,alertKm:Math.min(vehicle.type === "bike" ? 300 : 1000,Math.round((rule.km ?? 0)/5)),
     alertDays:Math.min(30,(rule.months ?? 0)*5)}};
 }
@@ -662,17 +734,25 @@ function maintenanceGauge(title, last, schedule, timing) {
   </div>`;
 }
 
+function maintenanceIntervalLabel(rule,mode) {
+  const interval = oilInterval(rule);
+  return interval ? (mode === "once" ? "최초 " + interval : interval + "마다") : maintenanceModeLabels[mode];
+}
+
 function maintenancePanel(vehicle) {
-  const cards = maintenanceKeys(vehicle).map(key => {
-    const {title,category} = maintenanceItems[key];
+  const rebel = isRebel1100Dct(vehicle);
+  const cards = keys => keys.map(key => {
+    const {title,category,mode} = maintenanceItems[key];
     const {rule,last,schedule} = maintenanceStatus(vehicle,key);
     const ref = vehicle.id + ":" + key;
     const timing = schedule && scheduleInfo(schedule);
-    return `<article class="maintenance-row">
-      <div class="maintenance-title">${categoryIcon(category)}<div><strong>${title}</strong><small>${oilInterval(rule)}마다</small></div>
-      ${rule.enabled ? (timing ? statusChip(timing.status) : '<span class="status neutral">기준 기록 필요</span>')
+    const unscheduledStatus = mode === "once" && last ? statusChip("done") :
+      rule.km === null && rule.months === null ? "" : '<span class="status neutral">기준 기록 필요</span>';
+    return `<article class="maintenance-row"${rebel && rebelPriorityKeys.has(key) ? ' data-priority="highest"' : ""}>
+      <div class="maintenance-title">${categoryIcon(category)}<div><strong>${title}</strong><small>${maintenanceIntervalLabel(rule,mode)}</small></div>
+      ${rule.enabled ? (timing ? statusChip(timing.status) : unscheduledStatus)
         : '<span class="status neutral">꺼짐</span>'}</div>
-      ${schedule ? maintenanceGauge(title,last,schedule,timing) : ""}
+      ${schedule ? maintenanceGauge(title,schedule.basis,schedule,timing) : ""}
       <div class="maintenance-actions">
         ${button(last ? "정비 기록 추가" : "첫 기록 입력","record-maintenance",{id:ref,kind:"dark"})}
         ${button("주기 수정","edit-maintenance-rule",{id:ref})}
@@ -680,7 +760,10 @@ function maintenancePanel(vehicle) {
   }).join("");
   return `<section class="panel maintenance-panel" aria-labelledby="maintenance-heading">
     <div class="section-heading"><h2 id="maintenance-heading">${icon("wrench")}기본 정비 목록</h2></div>
-    <div class="maintenance-list">${cards}</div></section>`;
+    ${rebel ? `
+      <h3>주요 정비 항목</h3><div class="maintenance-list">${cards(rebelPrimaryKeys)}</div>
+      <h3>기타 정비·점검 항목</h3><div class="maintenance-list">${cards(rebelOtherKeys)}</div>` :
+      `<div class="maintenance-list">${cards(maintenanceKeys(vehicle))}</div>`}</section>`;
 }
 
 function vehiclesPage(id) {
@@ -692,11 +775,13 @@ function vehiclesPage(id) {
   const records = state.records.filter(record => record.vehicleId === id).sort(byDate);
   const schedules = sortSchedules(state.schedules.filter(schedule => schedule.vehicleId === id && !schedule.completionRecordId));
   const plannedCount = schedules.length + maintenanceKeys(vehicle).filter(key => maintenanceStatus(vehicle,key).schedule).length;
+  const preset = isRebel1100Dct(vehicle) ? rebel1100Dct : null;
   return `${simpleLink("내 차량 목록","vehicles","link","back")}
     ${pageHeading(escapeHTML(vehicle.name),"",button("차량 정보 수정","edit-vehicle",{symbol:"edit",id}) +
        button("주행거리 갱신","edit-odometer",{kind:"dark",symbol:"gauge",id}))}
     <section class="panel vehicle-overview">${vehiclePhotoPanel(vehicle)}
-      <div class="detail-card"><div>${vehicleType(vehicle)}<h2>${vehicle.year ? vehicle.year + "년식" : "차량 정보"}</h2><p>정비 기록 ${records.length}건 · 정비 예정 ${plannedCount}건</p></div>
+      <div class="detail-card"><div>${vehicleType(vehicle)}<h2>${vehicle.year ? vehicle.year + "년식" : "차량 정보"}</h2><p>정비 기록 ${records.length}건 · 정비 예정 ${plannedCount}건</p>
+      ${preset ? `<p>${preset.manufacturer} ${preset.model} (${preset.code}) · ${reading(vehicle.engineCc ?? preset.engineCc)}cc · ${preset.transmission} · ${preset.drive} · ${preset.cooling}</p>` : ""}</div>
       <div class="detail-meter"><span>누적 주행거리</span><strong class="num">${distance(vehicle.odometer)}</strong></div></div></section>
     ${maintenancePanel(vehicle)}
     <div class="vehicle-detail">
@@ -779,7 +864,7 @@ function missingMaintenanceHistory(vehicleId = "") {
   return state.vehicles.filter(vehicle => !vehicleId || vehicle.id === vehicleId).map(vehicle => ({
     vehicle,keys:maintenanceKeys(vehicle).filter(key => {
       const {rule,last} = maintenanceStatus(vehicle,key);
-      return rule.enabled && !last;
+      return rule.enabled && !last && maintenanceItems[key].mode !== "once" && (rule.km !== null || rule.months !== null);
     })
   })).filter(entry => entry.keys.length);
 }
@@ -1058,7 +1143,8 @@ function vehicleDialog(id = "") {
     nameInput.required = custom;
     nameInput.placeholder = customBrand ? "예: 브랜드와 차종" : "예: 모델명 또는 트림";
     if (updateCc) {
-      const preset = catalogEngineCc[brand]?.[modelInput.value];
+      const preset = isRebel1100Dct({type:typeInput.value,brand,model:modelInput.value}) ?
+        rebel1100Dct.engineCc : catalogEngineCc[brand]?.[modelInput.value];
       ccInput.value = typeInput.value === "bike" && preset ? preset : "";
     }
     refreshPolicy();
@@ -1071,7 +1157,7 @@ function vehicleDialog(id = "") {
     ccInput.closest(".field").hidden = disabled;
     if (!item?.oilRule) {
       const engineCc = ccInput.valueAsNumber || null;
-      editor.querySelector("#oil-policy-preview").textContent = "기본 교체 주기 " + oilInterval(oilPolicy({type,engineCc}));
+      editor.querySelector("#oil-policy-preview").textContent = "기본 교체 주기 " + oilInterval(oilPolicy({type,engineCc,brand:brandInput.value,model:modelInput.value}));
     }
   }
   refreshSelection();
@@ -1253,17 +1339,19 @@ function maintenanceRuleDialog(vehicle,key) {
   const item = maintenanceItems[key];
   const rule = maintenanceRule(vehicle,key);
   const [km,months] = item[vehicle.type];
-  const fields = `<div class="field wide"><p>${escapeHTML(vehicle.name)} · 앱 기본 알림 ${oilInterval({km,months})}</p></div>`
+  const fields = `<div class="field wide"><p>${escapeHTML(vehicle.name)} · 앱 기본 알림 ${maintenanceIntervalLabel({km,months},item.mode)}</p></div>`
     + checkbox("enabled","자동 알림 사용",rule.enabled)
     + field("km","정비 간격 (km)",input("km",rule.km,'type="number" min="1" max="999999" step="1" inputmode="numeric"'))
     + field("months","정비 간격 (개월)",input("months",rule.months,'type="number" min="1" max="120" step="1" inputmode="numeric"'))
-    + '<div class="field wide"><p>거리와 기간 중 하나 이상을 입력하세요. 둘 다 입력하면 먼저 도래하는 쪽을 기준으로 안내합니다.</p></div>';
+    + `<div class="field wide"><p>${maintenanceModeLabels[item.mode] ? "거리와 기간을 비우면 기본 점검 기준을 사용합니다." : "거리와 기간 중 하나 이상을 입력하세요."} 둘 다 입력하면 먼저 도래하는 쪽을 기준으로 안내합니다.</p></div>`;
   dialogForm(item.title + " 주기 수정",fields,{
     onSave(values) {
       const current = findVehicle(vehicle.id);
       if (!current) throw new Error("차량을 찾을 수 없습니다.");
       const next = {enabled:values.has("enabled"),km:numberValue(values,"km"),months:numberValue(values,"months")};
-      if (next.km === null && next.months === null) throw new Error("정비 간격을 하나 이상 입력해 주세요.");
+      if (next.km === null && next.months === null && !maintenanceModeLabels[item.mode]) {
+        throw new Error("정비 간격을 하나 이상 입력해 주세요.");
+      }
       const vehicles = state.vehicles.map(row => row.id === vehicle.id ?
         {...row,maintenanceRules:{...row.maintenanceRules,[key]:next},sample:false} : row);
       finish({...state,vehicles},"정비 주기를 저장했습니다.");
