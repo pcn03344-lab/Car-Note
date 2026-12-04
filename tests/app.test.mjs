@@ -388,3 +388,100 @@ test("Rebel 1100 DCT registers ordered maintenance and retains changes across re
   reloaded.close();
   a.close();
 });
+
+test("GV70 gasoline applies the ordered 42-item catalog only to confirmed specifications",() => {
+  const a = app();
+  const baseline = JSON.parse(JSON.stringify(a.q.get()));
+  const legacy = baseline.vehicles.find(row => row.model === "GV70");
+  const keysBefore = Array.from(a.q.maintenanceKeys(legacy));
+  a.q.vehicleDialog(legacy.id);
+  choose(a,"gv70Engine","3.5T");
+  field(a,"gv70InService").value = "2020-01-15";
+  for (const key of ["awd","elsd","rotation","severe"]) field(a,"gv70-" + key).checked = true;
+  submit(a);
+  const vehicle = a.q.get().vehicles.find(row => row.id === legacy.id);
+  const screen = a.d.createElement("div");
+  screen.innerHTML = a.q.vehiclesPage(vehicle.id);
+  const lists = Array.from(screen.querySelectorAll(".maintenance-list"));
+  const titles = list => Array.from(list.querySelectorAll(".maintenance-title strong"),node => node.textContent);
+  assert.deepEqual(titles(lists[0]),[
+    "엔진오일·오일필터 교체","엔진 에어필터","에어컨 필터","타이어 공기압","앞 타이어 교체","뒤 타이어 교체",
+    "앞 브레이크 패드","뒤 브레이크 패드","브레이크액","점화플러그","엔진 냉각수","미션오일","앞 디퍼렌셜 오일",
+    "뒤 디퍼렌셜 오일","트랜스퍼 케이스 오일","앞 와이퍼","뒤 와이퍼","엔진 구동벨트"
+  ]);
+  assert.deepEqual(titles(lists[1]),[
+    "배터리","앞 브레이크 디스크","뒤 브레이크 디스크","타이어 위치 교환","휠 얼라인먼트","휠 밸런스","연료필터",
+    "연료탱크 에어필터","서스펜션","볼 조인트 및 스태빌라이저 링크","드라이브 샤프트 및 부트","프로펠러 샤프트",
+    "조향장치","브레이크 호스 및 라인","배기장치","등화장치 및 전기장치","각종 오일 누유 및 냉각수 누수","에어컨 냉매",
+    "e-LSD 오일","휠 너트 조임 상태","캐니스터","연료 호스 및 연결부","도어 힌지 및 잠금장치","워셔액"
+  ]);
+  const keys = Array.from(a.q.maintenanceKeys(vehicle));
+  assert.equal(new Set(keys).size,42);
+  assert.match(lists[0].children[4].textContent,/50,000 km.*차고앱 권장/);
+  assert.match(lists[0].children[5].textContent,/50,000 km.*차고앱 권장/);
+  assert.match(lists[1].children[0].textContent,/60,000 km 또는 48개월.*차고앱 권장/);
+  assert.match(lists[0].children[12].textContent,/60,000 km 점검 \/ 120,000 km 교체 \(가혹 조건\)/);
+
+  const withoutOptions = {...vehicle,gv70:{engine:"2.5T"}};
+  const excluded = ["gvFrontDiff","gvTransfer","gvRotation","gvElsd"];
+  assert.deepEqual(Array.from(a.q.maintenanceKeys(withoutOptions)),keys.filter(key => !excluded.includes(key)));
+  assert.deepEqual(Array.from(a.q.maintenanceKeys({...vehicle,gv70:{engine:"diesel"}})),keysBefore);
+  assert(!a.q.maintenanceKeys({...vehicle,model:"GV70 전동화 모델"}).some(key => key.startsWith("gv")));
+  assert.equal(a.q.maintenanceStatus(withoutOptions,"gvTransmission").schedule,null);
+  assert.deepEqual(JSON.parse(JSON.stringify(a.q.get().records)),baseline.records);
+  for (const original of baseline.vehicles.filter(row => row.id !== legacy.id)) {
+    assert.deepEqual(JSON.parse(JSON.stringify(a.q.get().vehicles.find(row => row.id === original.id))),original);
+  }
+  a.close();
+});
+
+test("GV70 first and repeat schedules preserve independent inspection and replacement histories on reload",() => {
+  const a = app();
+  const legacy = a.q.get().vehicles.find(row => row.model === "GV70");
+  a.q.vehicleDialog(legacy.id);
+  choose(a,"gv70Engine","2.5T");
+  field(a,"gv70InService").value = "2020-01-15";
+  field(a,"gv70-severe").checked = true;
+  submit(a);
+  const schedule = (key,action) => a.q.allSchedules().find(row => row.vehicleId === legacy.id &&
+    row.maintenanceKey === key && (!action || action === row.maintenanceAction));
+  assert.equal(schedule("gvCoolant").targetKm,200000);
+  assert.equal(schedule("gvCoolant").dueDate,"2030-01-15");
+  assert.equal(schedule("gvBelt").targetKm,90000);
+  assert.equal(schedule("gvBelt").dueDate,"2026-01-15");
+  assert.equal(schedule("gvRearDiff","replace").targetKm,120000);
+
+  function record(key,action,km,date) {
+    a.q.actions["record-maintenance"](legacy.id + ":" + key);
+    choose(a,"maintenanceAction",action);
+    field(a,"odometer").value = String(km);
+    field(a,"date").value = date;
+    sendForm(a);
+    submit(a);
+  }
+  record("gvCoolant","replace",60000,"2024-05-16");
+  record("gvCoolant","check",69000,"2024-10-10");
+  assert.equal(schedule("gvCoolant").targetKm,100000);
+  assert.equal(schedule("gvCoolant").dueDate,"2026-05-16");
+  record("gvBelt","check",68000,"2024-08-20");
+  assert.equal(schedule("gvBelt").targetKm,98000);
+  assert.equal(schedule("gvBelt").dueDate,"2026-08-20");
+  record("gvRearDiff","replace",61000,"2024-06-02");
+  record("gvRearDiff","check",69500,"2024-10-11");
+  assert.equal(schedule("gvRearDiff","replace").targetKm,181000);
+  assert.equal(schedule("gvRearDiff","check").targetKm,129500);
+  record("gvFrontTire","replace",70000,"2024-10-12");
+  assert.equal(schedule("gvFrontTire").targetKm,120000);
+  assert.equal(schedule("gvRearTire"),undefined);
+  assert.equal(a.q.scheduleInfo({...schedule("gvCoolant"),dueDate:a.q.today()}).status,"due");
+  assert.equal(a.q.scheduleInfo({...schedule("gvCoolant"),targetKm:a.q.get().vehicles.find(row => row.id === legacy.id).odometer,
+    dueDate:dateAfter(a.q.today(),90)}).status,"due");
+  const reloaded = app({data:a.w.localStorage.getItem("garage-note-v1")});
+  const saved = reloaded.q.get().vehicles.find(row => row.id === legacy.id);
+  assert.equal(saved.gv70.engine,"2.5T");
+  assert.equal(reloaded.q.maintenanceStatus(saved,"gvCoolant").schedule.targetKm,100000);
+  assert.equal(reloaded.q.maintenanceStatus(saved,"gvRearDiff","replace").schedule.targetKm,181000);
+  assert.deepEqual(JSON.parse(JSON.stringify(reloaded.q.get().records)),JSON.parse(JSON.stringify(a.q.get().records)));
+  reloaded.close();
+  a.close();
+});

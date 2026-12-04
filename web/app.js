@@ -104,11 +104,70 @@ const rebel1100Dct = {
     ["rebelFasteners","볼트·너트 체결 상태","inspection",12000,12]
   ]
 };
-const maintenanceModeLabels = {condition:"상태 기준",preRide:"주행 전"};
+const gv70Groups = [
+  [
+    ["oil","엔진오일·오일필터 교체","oil",10000,12,"replace"],
+    ["gvAirFilter","엔진 에어필터","filter",40000,null,"replace"],
+    ["cabinFilter","에어컨 필터","filter",null,12,"replace"],
+    ["gvPressure","타이어 공기압","tire",null,null,"check","frequent"],
+    ["gvFrontTire","앞 타이어 교체","tire",50000,null,"replace",null,null,null,true],
+    ["gvRearTire","뒤 타이어 교체","tire",50000,null,"replace",null,null,null,true],
+    ["gvFrontPad","앞 브레이크 패드","brake",10000,null,"check"],
+    ["gvRearPad","뒤 브레이크 패드","brake",10000,null,"check"],
+    ["brakeFluid","브레이크액","brake",50000,null,"replace"],
+    ["gvPlugs","점화플러그","inspection",80000,null,"replace"],
+    ["gvCoolant","엔진 냉각수","inspection",40000,24,"replace",null,null,[200000,120]],
+    ["gvTransmission","미션오일","drive",100000,null,"replace",null,"severe"],
+    ["gvFrontDiff","앞 디퍼렌셜 오일","drive",60000,null,"check",null,"awd"],
+    ["gvRearDiff","뒤 디퍼렌셜 오일","drive",60000,null,"check"],
+    ["gvTransfer","트랜스퍼 케이스 오일","drive",null,null,"check","condition","awd"],
+    ["gvFrontWiper","앞 와이퍼","other",null,null,"replace","condition"],
+    ["gvRearWiper","뒤 와이퍼","other",null,null,"replace","condition"],
+    ["gvBelt","엔진 구동벨트","drive",30000,24,"check",null,null,[90000,72]]
+  ],
+  [
+    ["gvBattery","배터리","electrical",60000,48,"replace",null,null,null,true],
+    ["gvFrontDisc","앞 브레이크 디스크","brake",10000,null,"check"],
+    ["gvRearDisc","뒤 브레이크 디스크","brake",10000,null,"check"],
+    ["gvRotation","타이어 위치 교환","tire",10000,null,"service",null,"rotation"],
+    ["gvAlignment","휠 얼라인먼트","tire",null,null,"service","condition"],
+    ["gvBalance","휠 밸런스","tire",null,null,"service","condition"],
+    ["gvFuelFilter","연료필터","filter",null,null,"replace","fault"],
+    ["gvTankFilter","연료탱크 에어필터","filter",30000,null,"check"],
+    ["gvSuspension","서스펜션","inspection",10000,null,"check"],
+    ["gvJoints","볼 조인트 및 스태빌라이저 링크","inspection",10000,null,"check"],
+    ["gvDriveShaft","드라이브 샤프트 및 부트","drive",20000,null,"check"],
+    ["gvPropeller","프로펠러 샤프트","drive",10000,null,"check"],
+    ["gvSteering","조향장치","inspection",10000,null,"check"],
+    ["gvBrakeHose","브레이크 호스 및 라인","brake",30000,null,"check"],
+    ["gvExhaust","배기장치","inspection",10000,null,"check"],
+    ["gvLights","등화장치 및 전기장치","electrical",null,null,"check","frequent"],
+    ["gvLeaks","각종 오일 누유 및 냉각수 누수","inspection",null,null,"check","frequent"],
+    ["gvRefrigerant","에어컨 냉매","inspection",null,12,"check"],
+    ["gvElsd","e-LSD 오일","drive",null,null,"check","condition","elsd"],
+    ["gvWheelNuts","휠 너트 조임 상태","tire",10000,null,"check"],
+    ["gvCanister","캐니스터","inspection",60000,null,"check"],
+    ["gvFuelHose","연료 호스 및 연결부","inspection",null,null,"check","frequent"],
+    ["gvHinges","도어 힌지 및 잠금장치","other",null,null,"check","frequent"],
+    ["gvWasher","워셔액","other",null,null,"service","refill"]
+  ]
+];
+const gv70Items = Object.fromEntries(gv70Groups.flat().map(
+  ([key,title,category,km,months,action,mode,requirement,first,recommended]) =>
+    [key,{title,category,car:[km,months],action,mode,requirement,first,recommended,
+      replacement:key === "gvFrontDiff" || key === "gvRearDiff"}]));
+const gv70ActionLabels = {check:"점검",replace:"교체",service:"정비"};
+const gv70Engines = ["2.5T","3.5T","diesel"];
+const gv70Options = {
+  awd:"AWD", elsd:"e-LSD 장착", rotation:"앞뒤 타이어 위치 교환 가능", severe:"가혹 조건으로 운행"
+};
+const maintenanceModeLabels = {condition:"상태 기준",preRide:"주행 전",
+  frequent:"수시 점검",fault:"이상 발생 시 교체",refill:"수시 보충"};
 const rebelGroups = [rebel1100Dct.primary,rebel1100Dct.other];
 const [rebelPrimaryKeys,rebelOtherKeys] = rebelGroups.map(group => group.map(([key]) => key));
 const rebelPriorityKeys = new Set(rebelPrimaryKeys.slice(0,8));
 const maintenanceItems = {
+  ...gv70Items,
   ...Object.fromEntries(rebelGroups.flat().slice(1).map(([key,title,category,km,months,mode]) =>
     [key,{title,category,bike:[km,months],mode}])),
   oil:{title:"엔진오일 교체",category:"oil"},
@@ -249,7 +308,11 @@ function validateBackup(data) {
       sample:vehicle.sample === true, photo:["gv70","rebel"].includes(vehicle.photo) ? vehicle.photo : null,
       photoData:isVehiclePhoto(vehicle.photoData) ? vehicle.photoData : null, maintenanceRules,
       engineCc, oilAuto, oilRule:oilRule && {km:oilRule.km, months:oilRule.months, alertKm:oilRule.alertKm, alertDays:oilRule.alertDays},
-      registeredDate, registeredOdometer};
+      registeredDate, registeredOdometer,
+      ...(hasGv70Model(vehicle) && gv70Engines.includes(vehicle.gv70?.engine) ?
+        {gv70:{engine:vehicle.gv70.engine,
+          ...Object.fromEntries(Object.keys(gv70Options).map(key => [key,vehicle.gv70[key] === true])),
+          inService:validDate(vehicle.gv70.inService) && vehicle.gv70.inService <= today() ? vehicle.gv70.inService : ""}} : {})};
   });
   const records = data.records.map(record => {
     if (!vehicleIds.has(record.vehicleId) || !hasOwn(categories, record.category) || !hasText(record.title,80,true) ||
@@ -259,7 +322,8 @@ function validateBackup(data) {
       (record.oilChange ?? /엔진\s*오일\s*(?:[·/와과]\s*오일\s*필터\s*)?(?:교환|교체)/.test(record.title)) === true;
     return {id:record.id, vehicleId:record.vehicleId, category:record.category, title:record.title, date:record.date,
       odometer:record.odometer, cost:record.cost, shop:record.shop, note:record.note, sample:record.sample === true, oilChange,
-      maintenanceKey:matchingMaintenance({...record,oilChange})};
+      maintenanceKey:matchingMaintenance({...record,oilChange}),
+      ...(hasOwn(gv70ActionLabels,record.maintenanceAction) ? {maintenanceAction:record.maintenanceAction} : {})};
   });
   const schedules = data.schedules.map(schedule => {
     if (!vehicleIds.has(schedule.vehicleId) || !hasOwn(categories, schedule.category) || !hasText(schedule.title,80,true) ||
@@ -383,7 +447,7 @@ function oilSchedule(vehicle) {
   if (!lastChange) return null;
   const basis = lastChange;
   return {
-    vehicleId:vehicle.id, title:"엔진오일 교체", category:"oil", automatic:true, maintenanceKey:"oil",
+    vehicleId:vehicle.id, title:maintenanceItem(vehicle,"oil").title, category:"oil", automatic:true, maintenanceKey:"oil",
     targetKm:rule.km === null ? null : basis.odometer + rule.km,
     dueDate:rule.months === null ? "" : addMonths(basis.date,rule.months),
     completionRecordId:null, alertKm:rule.alertKm, alertDays:rule.alertDays, basis
@@ -420,7 +484,27 @@ function isElectric(vehicle) {
     (hasOwn(electricModels,brand) && electricModels[brand].test(model));
 }
 
+function hasGv70Model(vehicle) {
+  return vehicle.type === "car" && vehicle.brand === "제네시스" && vehicle.model === "GV70";
+}
+
+function isGasolineGv70(vehicle) {
+  return hasGv70Model(vehicle) && ["2.5T","3.5T"].includes(vehicle.gv70?.engine);
+}
+
+function gv70Keys(vehicle,group) {
+  return group.map(([key]) => key).filter(key => {
+    const requirement = gv70Items[key].requirement;
+    return !requirement || requirement === "severe" || vehicle.gv70[requirement];
+  });
+}
+
+function maintenanceItem(vehicle,key) {
+  return isGasolineGv70(vehicle) ? gv70Items[key] : maintenanceItems[key];
+}
+
 function maintenanceKeys(vehicle) {
+  if (isGasolineGv70(vehicle)) return gv70Groups.flatMap(group => gv70Keys(vehicle,group));
   if (isRebel1100Dct(vehicle)) return [...rebelPrimaryKeys,...rebelOtherKeys];
   const electric = isElectric(vehicle);
   const car = vehicle.type === "car";
@@ -488,13 +572,14 @@ function matchingMaintenance(record) {
 
 function maintenanceRule(vehicle,key) {
   if (key === "oil") return {...(vehicle.oilRule ?? oilPolicy(vehicle)),enabled:vehicle.oilAuto};
-  const [km,months] = maintenanceItems[key][vehicle.type];
+  const [km,months] = maintenanceItem(vehicle,key)[vehicle.type];
   const saved = vehicle.maintenanceRules?.[key];
   const previous = key === "rebelBrakeFluid" ? vehicle.maintenanceRules?.brakeFluid : null;
   return saved ?? previous ?? {km,months,enabled:true};
 }
 
-function maintenanceStatus(vehicle,key) {
+function maintenanceStatus(vehicle,key,action) {
+  if (isGasolineGv70(vehicle) && key !== "oil") return gv70MaintenanceStatus(vehicle,key,action);
   const rule = maintenanceRule(vehicle,key);
   const now = today();
   const matchingKeys = key === "drive" ? ["drive","chain","cvtBelt","belt","shaft"] :
@@ -515,9 +600,41 @@ function maintenanceStatus(vehicle,key) {
     alertDays:Math.min(30,(rule.months ?? 0)*5)}};
 }
 
+function gv70MaintenanceStatus(vehicle,key,action) {
+  const item = gv70Items[key];
+  const replacement = item.replacement && action === "replace";
+  const expected = replacement ? "replace" : item.action;
+  const rule = replacement ? {km:120000,months:null,enabled:vehicle.gv70.severe} : maintenanceRule(vehicle,key);
+  const records = state.records.filter(record => record.vehicleId === vehicle.id && record.date <= today() &&
+    record.maintenanceKey === key);
+  const last = records.filter(record => (record.maintenanceAction ??
+    (["cabinFilter","brakeFluid"].includes(key) ? "replace" : null)) === expected).sort(byDate)[0];
+  const first = item.first && !last;
+  const [km,months] = first ? item.first : [rule.km,rule.months];
+  const firstDistance = first || replacement || item.requirement === "severe";
+  const basis = last ?? (firstDistance ? {date:vehicle.gv70.inService,odometer:0} : null);
+  const targetKm = basis && km !== null ? basis.odometer + km : null;
+  const dueDate = basis?.date && months !== null ? addMonths(basis.date,months) : "";
+  if (!rule.enabled || (item.requirement === "severe" && !vehicle.gv70.severe) || (targetKm === null && !dueDate)) {
+    return {rule,last,schedule:null};
+  }
+  const title = item.title + (replacement ? " 교체 (가혹 조건)" : expected === "check" ? " 점검" :
+    item.requirement === "severe" ? " 교체 (가혹 조건)" : "");
+  return {rule,last,schedule:{vehicleId:vehicle.id,maintenanceKey:key,maintenanceAction:expected,title,
+    category:item.category,automatic:true,targetKm,dueDate,basis,completionRecordId:null,
+    alertKm:Math.min(1000,Math.round((km ?? 0)/5)),alertDays:Math.min(30,(months ?? 0)*5)}};
+}
+
+function maintenanceSchedules(vehicle,key) {
+  const schedule = maintenanceStatus(vehicle,key).schedule;
+  const item = maintenanceItem(vehicle,key);
+  const replacement = item.replacement ? maintenanceStatus(vehicle,key,"replace").schedule : null;
+  return [schedule,replacement].filter(Boolean);
+}
+
 function allSchedules() {
   return state.vehicles.reduce((schedules,vehicle) => schedules.concat(
-    maintenanceKeys(vehicle).map(key => maintenanceStatus(vehicle,key).schedule).filter(Boolean)),state.schedules);
+    maintenanceKeys(vehicle).flatMap(key => maintenanceSchedules(vehicle,key))),state.schedules);
 }
 
 function scheduleInfo(schedule) {
@@ -739,20 +856,44 @@ function maintenanceIntervalLabel(rule,mode) {
   return interval ? (mode === "once" ? "최초 " + interval : interval + "마다") : maintenanceModeLabels[mode];
 }
 
+function gv70IntervalLabel(item,rule) {
+  if (item.mode && rule.km === null && rule.months === null) return maintenanceModeLabels[item.mode];
+  const interval = oilInterval(rule);
+  const action = item.action === "check" || item.requirement === "severe" ? " " + gv70ActionLabels[item.action] : "";
+  const repeat = interval + action;
+  if (item.first) {
+    const [km,months] = item.first;
+    return "최초 " + oilInterval({km,months}) + action + ", 이후 " + repeat;
+  }
+  if (item.replacement) return repeat + " / 120,000 km 교체 (가혹 조건)";
+  if (item.requirement === "severe") return repeat + " (가혹 조건)";
+  return repeat + (item.recommended ? " · 차고앱 권장 관리 기준" : "");
+}
+
+function gv70ReplacementGauge(vehicle,key,title) {
+  const {schedule} = gv70MaintenanceStatus(vehicle,key,"replace");
+  return schedule ? maintenanceGauge(title + " 교체",schedule.basis,schedule,scheduleInfo(schedule)) : "";
+}
+
 function maintenancePanel(vehicle) {
   const rebel = isRebel1100Dct(vehicle);
+  const gv70 = isGasolineGv70(vehicle);
   const cards = keys => keys.map(key => {
-    const {title,category,mode} = maintenanceItems[key];
+    const item = maintenanceItem(vehicle,key);
+    const {title,category,mode} = item;
     const {rule,last,schedule} = maintenanceStatus(vehicle,key);
     const ref = vehicle.id + ":" + key;
     const timing = schedule && scheduleInfo(schedule);
-    const unscheduledStatus = mode === "once" && last ? statusChip("done") :
+    const unscheduledStatus = gv70 && item.requirement === "severe" && !vehicle.gv70.severe ? "" :
+      mode === "once" && last ? statusChip("done") :
       rule.km === null && rule.months === null ? "" : '<span class="status neutral">기준 기록 필요</span>';
     return `<article class="maintenance-row"${rebel && rebelPriorityKeys.has(key) ? ' data-priority="highest"' : ""}>
-      <div class="maintenance-title">${categoryIcon(category)}<div><strong>${title}</strong><small>${maintenanceIntervalLabel(rule,mode)}</small></div>
+      <div class="maintenance-title">${categoryIcon(category)}<div><strong>${title}</strong><small>${gv70 ? gv70IntervalLabel(item,rule) : maintenanceIntervalLabel(rule,mode)}</small></div>
       ${rule.enabled ? (timing ? statusChip(timing.status) : unscheduledStatus)
         : '<span class="status neutral">꺼짐</span>'}</div>
       ${schedule ? maintenanceGauge(title,schedule.basis,schedule,timing) : ""}
+      ${gv70 && item.first && !last && !vehicle.gv70.inService ? '<small>기간 계산에는 최초 운행일이 필요합니다.</small>' : ""}
+      ${item.replacement ? gv70ReplacementGauge(vehicle,key,title) : ""}
       <div class="maintenance-actions">
         ${button(last ? "정비 기록 추가" : "첫 기록 입력","record-maintenance",{id:ref,kind:"dark"})}
         ${button("주기 수정","edit-maintenance-rule",{id:ref})}
@@ -760,7 +901,9 @@ function maintenancePanel(vehicle) {
   }).join("");
   return `<section class="panel maintenance-panel" aria-labelledby="maintenance-heading">
     <div class="section-heading"><h2 id="maintenance-heading">${icon("wrench")}기본 정비 목록</h2></div>
-    ${rebel ? `
+    ${gv70 ? `
+      <h3>주요 정비 항목</h3><div class="maintenance-list">${cards(gv70Keys(vehicle,gv70Groups[0]))}</div>
+      <h3>추가 정비 항목</h3><div class="maintenance-list">${cards(gv70Keys(vehicle,gv70Groups[1]))}</div>` : rebel ? `
       <h3>주요 정비 항목</h3><div class="maintenance-list">${cards(rebelPrimaryKeys)}</div>
       <h3>기타 정비·점검 항목</h3><div class="maintenance-list">${cards(rebelOtherKeys)}</div>` :
       `<div class="maintenance-list">${cards(maintenanceKeys(vehicle))}</div>`}</section>`;
@@ -774,7 +917,7 @@ function vehiclesPage(id) {
   }
   const records = state.records.filter(record => record.vehicleId === id).sort(byDate);
   const schedules = sortSchedules(state.schedules.filter(schedule => schedule.vehicleId === id && !schedule.completionRecordId));
-  const plannedCount = schedules.length + maintenanceKeys(vehicle).filter(key => maintenanceStatus(vehicle,key).schedule).length;
+  const plannedCount = schedules.length + maintenanceKeys(vehicle).flatMap(key => maintenanceSchedules(vehicle,key)).length;
   const preset = isRebel1100Dct(vehicle) ? rebel1100Dct : null;
   return `${simpleLink("내 차량 목록","vehicles","link","back")}
     ${pageHeading(escapeHTML(vehicle.name),"",button("차량 정보 수정","edit-vehicle",{symbol:"edit",id}) +
@@ -842,9 +985,10 @@ function scheduleCard(schedule) {
   const date = record?.date || schedule.dueDate;
   const targetKm = record ? record.odometer : schedule.targetKm;
   const ref = schedule.vehicleId + ":" + schedule.maintenanceKey;
+  const gv70Replacement = schedule.maintenanceAction === "replace" && gv70Items[schedule.maintenanceKey]?.replacement;
   const controls = schedule.automatic
-    ? button("정비 기록","record-maintenance",{id:ref,kind:"dark",symbol:"check"}) +
-      button("주기 수정","edit-maintenance-rule",{id:ref})
+    ? button("정비 기록","record-maintenance",{id:gv70Replacement ? ref + ":replace" : ref,kind:"dark",symbol:"check"}) +
+      (gv70Replacement ? "" : button("주기 수정","edit-maintenance-rule",{id:ref}))
     : (record ? button("기록 보기","edit-record",{id:record.id})
       : button("정비 완료","complete-schedule",{id:schedule.id,kind:"dark",symbol:"check"})) +
       button(record ? "상세" : "수정","edit-schedule",{id:schedule.id});
@@ -863,8 +1007,10 @@ function scheduleCard(schedule) {
 function missingMaintenanceHistory(vehicleId = "") {
   return state.vehicles.filter(vehicle => !vehicleId || vehicle.id === vehicleId).map(vehicle => ({
     vehicle,keys:maintenanceKeys(vehicle).filter(key => {
-      const {rule,last} = maintenanceStatus(vehicle,key);
-      return rule.enabled && !last && maintenanceItems[key].mode !== "once" && (rule.km !== null || rule.months !== null);
+      const {rule,last,schedule} = maintenanceStatus(vehicle,key);
+      const item = maintenanceItem(vehicle,key);
+      return rule.enabled && !last && !schedule && item.mode !== "once" &&
+        item.requirement !== "severe" && (rule.km !== null || rule.months !== null);
     })
   })).filter(entry => entry.keys.length);
 }
@@ -876,7 +1022,7 @@ function missingHistoryPanel() {
   return `<details class="panel missing-history"><summary>기준 기록이 필요한 항목 ${count}개</summary>
     <p>최근 정비일과 당시 주행거리를 입력하면 자동 계산이 시작됩니다.</p>
     <div class="list">${missing.map(({vehicle,keys}) => `<a class="missing-history-vehicle" href="#vehicles/${escapeHTML(vehicle.id)}">
-      <strong>${escapeHTML(vehicle.name)}</strong><span>${keys.map(key => maintenanceItems[key].title).join(" · ")}</span>
+      <strong>${escapeHTML(vehicle.name)}</strong><span>${keys.map(key => maintenanceItem(vehicle,key).title).join(" · ")}</span>
       <span class="btn btn-plain">기준 기록 입력</span></a>`).join("")}</div></details>`;
 }
 
@@ -1078,6 +1224,16 @@ function vehicleDialog(id = "") {
   const vehicleType = item?.type ?? "car";
   const bike = vehicleType === "bike";
   const selection = vehicleSelection(item);
+  const specs = item?.gv70;
+  const gv70Fields = [
+    field("gv70Engine","GV70 엔진",select("gv70Engine",option("","미확인",specs?.engine) +
+      option("2.5T","가솔린 2.5T",specs?.engine) + option("3.5T","가솔린 3.5T",specs?.engine) +
+      option("diesel","디젤",specs?.engine)),true,true),
+    field("gv70InService","최초 운행일 " + optional,input("gv70InService",specs?.inService,
+      `type="date" min="1900-01-01" max="${today()}"`),true,true),
+    ...Object.entries(gv70Options).map(([key,label]) =>
+      checkbox("gv70-" + key,label,specs?.[key] ?? false,"",true))
+  ].join("");
   const custom = selection.brand === CUSTOM_VEHICLE || selection.model === CUSTOM_VEHICLE;
   const showModel = selection.brand !== CUSTOM_VEHICLE;
   const fields = field("type","차량 종류",select("type",option("car","자동차",vehicleType) + option("bike","이륜차",vehicleType)))
@@ -1090,6 +1246,7 @@ function vehicleDialog(id = "") {
     + field("odometer","누적 주행거리 (km)",input("odometer",item?.odometer ?? 0,kmAttrs + " required"),true)
     + field("engineCc","배기량 (cc) " + optional,input("engineCc",item?.engineCc,
       'type="number" min="1" max="10000" step="1" inputmode="numeric" placeholder="예: 1084"' + (bike ? "" : " disabled")),true,!bike)
+    + gv70Fields
     + (!item ? checkbox("oilAuto","엔진오일 교체 일정 자동 계산",true,"전기차처럼 엔진오일 교체가 필요 없는 차량은 끌 수 있습니다.") : "")
     + `<div class="field wide"><p id="oil-policy-preview">${item?.oilRule ? "사용자 설정 주기 " + oilInterval(item.oilRule)
       : "기본 교체 주기 " + oilInterval(oilPolicy(item ?? {type:"car"}))}</p></div>`;
@@ -1107,6 +1264,11 @@ function vehicleDialog(id = "") {
         engineCc:type === "bike" ? numberValue(values,"engineCc") : null, oilAuto:current?.oilAuto ?? values.has("oilAuto"),
         oilRule:current?.oilRule ?? null, registeredDate:current?.registeredDate ?? today(),
         registeredOdometer:current?.registeredOdometer ?? odometer};
+      const engine = textValue(values,"gv70Engine");
+      if (hasGv70Model(vehicle) && gv70Engines.includes(engine)) {
+        vehicle.gv70 = {engine,inService:textValue(values,"gv70InService"),
+          ...Object.fromEntries(Object.keys(gv70Options).map(key => [key,values.has("gv70-" + key)]))};
+      }
       const vehicles = item ? state.vehicles.map(row => row.id === id ? vehicle : row) : [...state.vehicles,vehicle];
       finish({...state,vehicles},item ? "차량 정보를 수정했습니다." : "차량을 추가했습니다.");
     }
@@ -1116,6 +1278,8 @@ function vehicleDialog(id = "") {
   const modelInput = editor.querySelector("#field-model");
   const nameInput = editor.querySelector("#field-name");
   const ccInput = editor.querySelector("#field-engineCc");
+  const engineInput = editor.querySelector("#field-gv70Engine");
+  engineInput.addEventListener("change",refreshGv70Fields);
   ccInput.addEventListener("input",refreshPolicy);
   typeInput.addEventListener("change",() => {
     brandInput.innerHTML = brandOptions(typeInput.value);
@@ -1147,7 +1311,19 @@ function vehicleDialog(id = "") {
         rebel1100Dct.engineCc : catalogEngineCc[brand]?.[modelInput.value];
       ccInput.value = typeInput.value === "bike" && preset ? preset : "";
     }
+    refreshGv70Fields();
     refreshPolicy();
+  }
+
+  function refreshGv70Fields() {
+    const model = hasGv70Model({type:typeInput.value,brand:brandInput.value,model:modelInput.value});
+    const gasoline = model && ["2.5T","3.5T"].includes(engineInput.value);
+    for (const [name,visible] of [["gv70Engine",model],["gv70InService",gasoline],
+      ...Object.keys(gv70Options).map(key => ["gv70-" + key,gasoline])]) {
+      const control = editor.querySelector("#field-" + name);
+      control.disabled = !visible;
+      control.closest(".field").hidden = !visible;
+    }
   }
 
   function refreshPolicy() {
@@ -1230,9 +1406,9 @@ function odometerDialog(id) {
   });
 }
 
-function recordDialog({id = "", vehicleId = "", scheduleId = "", oilOnly = false, maintenanceKey = ""} = {}) {
+function recordDialog({id = "", vehicleId = "", scheduleId = "", oilOnly = false, maintenanceKey = "", maintenanceAction} = {}) {
   if (!state.vehicles.length) return requireVehicle();
-  const preset = maintenanceKey ? maintenanceItems[maintenanceKey] : null;
+  const preset = maintenanceKey && findVehicle(vehicleId) ? maintenanceItem(findVehicle(vehicleId),maintenanceKey) : null;
   if ((oilOnly || preset) && !findVehicle(vehicleId)) return;
   const item = findRecord(id);
   const completion = findSchedule(scheduleId);
@@ -1240,6 +1416,10 @@ function recordDialog({id = "", vehicleId = "", scheduleId = "", oilOnly = false
   const vehicleLocked = Boolean(completion || alreadyLinked || oilOnly || preset);
   const selected = item?.vehicleId ?? completion?.vehicleId ?? (findVehicle(vehicleId)?.id || state.vehicles[0].id);
   const vehicle = findVehicle(selected);
+  const gv70Item = isGasolineGv70(vehicle) && gv70Items[maintenanceKey || item?.maintenanceKey];
+  const oilTitle = maintenanceItem(vehicle,"oil").title;
+  const action = gv70Item && gv70Item.category !== "oil" ?
+    maintenanceAction ?? item?.maintenanceAction ?? gv70Item.action : "";
   const needsReview = !item && Boolean(completion || oilOnly || preset);
   const recordId = item?.id ?? newId();
   let reviewing = false;
@@ -1248,15 +1428,17 @@ function recordDialog({id = "", vehicleId = "", scheduleId = "", oilOnly = false
   const checkOil = item ? item.oilChange : !completion || /교환|교체/.test(completion.title);
   const fields = field("vehicle","차량",select("vehicle",vehicleOptions(selected),vehicleLocked ? "disabled" : "required"))
     + field("category","정비 항목",select("category",categoryOptions(category),oilOnly || preset ? "disabled" : "required"))
-    + field("title","작업 내용",input("title",item?.title ?? completion?.title ?? preset?.title ?? (oilOnly ? "엔진오일 교체" : ""),
+    + field("title","작업 내용",input("title",item?.title ?? completion?.title ?? preset?.title ?? (oilOnly ? oilTitle : ""),
       'required maxlength="80" placeholder="예: 엔진오일·오일필터 교환"'),true)
     + (!oilOnly ? checkbox("oilChange","실제로 엔진오일을 교체함",checkOil,"체크하면 이 기록을 기준으로 다음 교체 일정을 계산합니다.",category !== "oil") : "")
+    + (action ? field("maintenanceAction","작업 구분",select("maintenanceAction",
+      Object.entries(gv70ActionLabels).map(([key,label]) => option(key,label,action)).join(""),"required")) : "")
     + field("date","실제 정비일",input("date",date,`type="date" min="1900-01-01" max="${today()}" required`))
     + field("odometer","정비 당시 주행거리 (km)",input("odometer",item?.odometer ?? vehicle.odometer,kmAttrs + " required"))
     + field("cost","비용 (원)",input("cost",item?.cost ?? 0,'type="number" min="0" max="999999999" step="1" inputmode="numeric" required'))
     + field("shop","정비소 " + optional,input("shop",item?.shop,'maxlength="80" placeholder="예: 정비소 이름 또는 자가 정비"'))
     + field("note","메모 " + optional,`<textarea id="field-note" name="note" maxlength="1000" placeholder="부품명, 제품 정보, 다음에 확인할 사항">${escapeHTML(item?.note)}</textarea>`,true);
-  dialogForm(item ? "정비 기록 수정" : preset ? preset.title + " 기록" : oilOnly ? "엔진오일 교체 기록" : completion ? "정비 완료 기록" : "정비 기록 추가",fields,{
+  dialogForm(item ? "정비 기록 수정" : preset ? preset.title + " 기록" : oilOnly ? oilTitle + " 기록" : completion ? "정비 완료 기록" : "정비 기록 추가",fields,{
     submit:needsReview ? "정비 내용 확인" : "저장",
     secondary:item ? button("기록 삭제","delete-record",{id,kind:"danger",symbol:"trash",extra:"left"}) : needsReview ? '<button type="button" id="record-review-back" class="btn btn-plain left" hidden>입력 수정</button>' : "",
     onSave(values) {
@@ -1278,6 +1460,9 @@ function recordDialog({id = "", vehicleId = "", scheduleId = "", oilOnly = false
       if (!Number.isSafeInteger(record.odometer) || record.odometer < 0 || record.odometer > 9999999) throw new Error("정비 당시 누적 주행거리를 확인해 주세요.");
       if (!Number.isSafeInteger(record.cost) || record.cost < 0 || record.cost > 999999999) throw new Error("정비 비용을 확인해 주세요.");
       record.maintenanceKey = preset ? maintenanceKey : matchingMaintenance({...record,maintenanceKey:item?.maintenanceKey});
+      if (action && target === selected && record.maintenanceKey === (maintenanceKey || item?.maintenanceKey)) {
+        record.maintenanceAction = textValue(values,"maintenanceAction");
+      }
       if (needsReview && !reviewing) {
         const review = editor.querySelector("#record-review");
         review.innerHTML = `<p>실제로 정비한 날짜와 당시 누적 주행거리가 맞는지 확인해 주세요. 확인한 내용으로 정비 이력과 다음 일정을 계산합니다.</p>
@@ -1329,17 +1514,18 @@ function recordDialog({id = "", vehicleId = "", scheduleId = "", oilOnly = false
 
 function withMaintenanceItem(ref,open) {
   if (typeof ref !== "string") return;
-  const [id,key] = ref.split(":");
+  const [id,key,action] = ref.split(":");
   const vehicle = findVehicle(id);
-  if (vehicle && maintenanceKeys(vehicle).includes(key)) open(vehicle,key);
+  if (vehicle && maintenanceKeys(vehicle).includes(key)) open(vehicle,key,action);
 }
 
 function maintenanceRuleDialog(vehicle,key) {
   if (key === "oil") return oilRuleDialog(vehicle.id);
-  const item = maintenanceItems[key];
+  const item = maintenanceItem(vehicle,key);
   const rule = maintenanceRule(vehicle,key);
   const [km,months] = item[vehicle.type];
-  const fields = `<div class="field wide"><p>${escapeHTML(vehicle.name)} · 앱 기본 알림 ${maintenanceIntervalLabel({km,months},item.mode)}</p></div>`
+  const defaults = isGasolineGv70(vehicle) ? gv70IntervalLabel(item,{km,months}) : maintenanceIntervalLabel({km,months},item.mode);
+  const fields = `<div class="field wide"><p>${escapeHTML(vehicle.name)} · 앱 기본 알림 ${defaults}</p></div>`
     + checkbox("enabled","자동 알림 사용",rule.enabled)
     + field("km","정비 간격 (km)",input("km",rule.km,'type="number" min="1" max="999999" step="1" inputmode="numeric"'))
     + field("months","정비 간격 (개월)",input("months",rule.months,'type="number" min="1" max="120" step="1" inputmode="numeric"'))
@@ -1463,8 +1649,8 @@ const actions = {
   "edit-odometer":odometerDialog,
   "delete-vehicle":deleteVehicle,
   "add-record":id => recordDialog({vehicleId:id}),
-  "record-maintenance":ref => withMaintenanceItem(ref,(vehicle,key) => recordDialog({
-    vehicleId:vehicle.id,oilOnly:key === "oil",maintenanceKey:key === "oil" ? "" : key
+  "record-maintenance":ref => withMaintenanceItem(ref,(vehicle,key,action) => recordDialog({
+    vehicleId:vehicle.id,oilOnly:key === "oil",maintenanceKey:key === "oil" ? "" : key,maintenanceAction:action
   })),
   "edit-maintenance-rule":ref => withMaintenanceItem(ref,maintenanceRuleDialog),
   "load-oil-defaults":loadOilDefaults,
