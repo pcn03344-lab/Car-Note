@@ -5,10 +5,10 @@
     "previousVersionCode": 4
   },
   "test": {
-    "versionName": "1.3.0-test.3",
-    "versionCode": 6,
-    "previousVersionCode": 5,
-    "previousVersionName": "1.3.0-test.2",
+    "versionName": "1.3.0-test.4",
+    "versionCode": 7,
+    "previousVersionCode": 6,
+    "previousVersionName": "1.3.0-test.3",
     "signerSha256": "8159617e3a395f416201237e879d9a5f7b627c45181ecfc9efb6b6669df64682"
   }
 }

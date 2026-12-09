@@ -10,7 +10,7 @@
 | 배포 웹 | [차고노트 열기](https://motogage-maintenance.honest-llama-5227.chatgpt.site/) · 공개 사이트 · 배포 버전 5 |
 | Sites 원본 소스 | `main` · `0c8dfcba74bca0dc5c8493893141c93309ab211a` · 2026-11-19 반영 |
 | 프로젝트 버전 | 웹 패키지 1.3.0. 다음 Android 버전은 `android/versions.json`에서 채널별로 관리 |
-| 확인된 Android APK | 기존 정식 1.2.0 계열과 별도 테스트 `1.3.0-test.2`(versionCode 5). 다음 테스트·정식 후보는 아래 기록 참고 |
+| 확인된 Android APK | 기존 정식 1.2.0 계열과 별도 테스트 `1.3.0-test.3`(versionCode 6). 다음 테스트·정식 후보는 아래 기록 참고 |
 | 인계 범위 | 위 커밋의 추적 파일 전체와 이 문서. 웹·Android 소스, 사진, 라이선스 메타데이터, 스크립트, 테스트, 잠금 파일, 개발 지침 포함 |
 
 GitHub 기반 Codex에서는 **pcn03344-lab/Car-Note의 main 브랜치**를 선택한다. 저장소 루트에 있는 `AGENTS.md`는 작업 규칙, `README.md`는 설치·빌드 참고서다. 위 원본 소스 해시는 이전 Sites 저장소의 배포 기준이다. GitHub에서는 Car-Note의 커밋 이력을 사용한다. 기존 Sites 연결 정보는 `.openai/hosting.json`에 있다.
@@ -85,11 +85,12 @@ GitHub 기반 Codex에서는 **pcn03344-lab/Car-Note의 main 브랜치**를 선�
 
 | 상태 | 파일명 | versionName | versionCode | 패키지 | 크기 | SHA-256 | 제작일·소스 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 확인된 최신 테스트 APK | `Chagonote-Maintenance-Test-1.3.0-test.2.apk` | `1.3.0-test.2` | 5 | `app.chagonote.mobile.gv70test` | 15,190,936 bytes | `321c04d2ff237449d795177410e2fd948e2493ad92234d82ee832c7db25b10da` | 2026-12-09, 당시 `941cbd1` 작업 트리. 웹 자산은 이후 `f5fb6fd`와 일치 |
-| 다음 테스트 후보 | `차고노트_Ver1.3.0-test.3.apk` | `1.3.0-test.3` | 6 | `app.chagonote.mobile.gv70test` | — | — | 미제작 |
+| 이전 테스트 APK | `Chagonote-Maintenance-Test-1.3.0-test.2.apk` | `1.3.0-test.2` | 5 | `app.chagonote.mobile.gv70test` | 15,190,936 bytes | `321c04d2ff237449d795177410e2fd948e2493ad92234d82ee832c7db25b10da` | 2026-12-09, 당시 `941cbd1` 작업 트리. 웹 자산은 이후 `f5fb6fd`와 일치 |
+| 확인된 최신 테스트 APK | `차고노트_Ver1.3.0-test.3.apk` | `1.3.0-test.3` | 6 | `app.chagonote.mobile.gv70test` | 15,195,029 bytes | `daafdbf98f88a3ca9da49e57cc2f1f2f50de09f2a69c19bffe70b6c85e69bd24` | 2026-12-09 14:29 KST, `03167a74441a42e3bcd79f4d3b3c2cc8e7ea5986` |
+| 다음 테스트 후보 | `차고노트_Ver1.3.0-test.4.apk` | `1.3.0-test.4` | 7 | `app.chagonote.mobile.gv70test` | — | — | 미제작 |
 | 다음 정식 후보 | `차고노트_Ver1.4.0.apk` | `1.4.0` | 5 | `app.chagonote.mobile` | — | — | 미제작 |
 
-현재 작업은 빌드 규칙과 버전 후보를 추가했다. 실제 APK 빌드에서는 `release/`의 버전별 APK 및 메타데이터 JSON을 확인한다. 과거 산출물은 기존 이름으로 보관한다.
+`1.3.0-test.3`에는 차종 인식과 차량별 정비 목록 삭제·복구·분류 이동·순서 변경이 포함됐다. 이전 테스트 APK와 같은 서명, APK 정렬, 최신 웹 자산 및 소스 테스트 23개를 검증했다. 실기기 설치는 미확인이다. 버전별 APK와 메타데이터 JSON은 `release/`에 보관하며 과거 산출물은 기존 이름으로 유지한다.
 
 ### 다른 차종에 남은 작업
 

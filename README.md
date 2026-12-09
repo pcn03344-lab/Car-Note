@@ -108,7 +108,7 @@ JDK 17 또는 21, Android SDK API 35와 Build Tools 35가 필요합니다. Andro
 
 먼저 `npm ci`를 실행합니다. `android/versions.json`에서 채널의 버전을 확인하고, 이전 실제 빌드보다 높은 versionCode를 설정합니다. 테스트는 같은 기본 버전에서 `-test.N`을 올립니다. 정식 배포는 오류 수정·소규모 개선에 패치, 신규 기능에 마이너, 큰 기능·구조 변경에 메이저를 사용합니다.
 
-빌드 스크립트는 APK 내부의 versionName·versionCode·패키지명과 표시 이름을 검사한 뒤 `release/차고노트_Ver<versionName>.apk`와 같은 이름의 `.apk.json`을 보관합니다. 예를 들어 테스트 후보는 `차고노트_Ver1.3.0-test.3.apk`, 정식 후보는 `차고노트_Ver1.4.0.apk`입니다. 같은 이름의 기존 산출물은 보호하며, 보관된 동일 패키지 APK의 versionCode가 같거나 높으면 빌드를 중단합니다. JSON에는 파일명, 채널, 버전, 패키지명, 크기, SHA-256, 제작 시각, Git 커밋 및 미커밋 변경 여부를 기록합니다.
+빌드 스크립트는 APK 내부의 versionName·versionCode·패키지명과 표시 이름을 검사한 뒤 `release/차고노트_Ver<versionName>.apk`와 같은 이름의 `.apk.json`을 보관합니다. 예를 들어 테스트 파일은 `차고노트_Ver1.3.0-test.3.apk`, 정식 후보는 `차고노트_Ver1.4.0.apk`입니다. 같은 이름의 기존 산출물은 보호하며, 보관된 동일 패키지 APK의 versionCode가 같거나 높으면 빌드를 중단합니다. JSON에는 파일명, 채널, 버전, 패키지명, 크기, SHA-256, 제작 시각, Git 커밋 및 미커밋 변경 여부를 기록합니다.
 
 각 채널의 기존 서명 키가 필요합니다. 기본 경로는 정식 `android/signing/chagonote.p12` 및 `android/signing/password`, 테스트 `android/signing/test.p12` 및 `android/signing/test-password`입니다. 다른 위치를 쓰면 `ANDROID_KEYSTORE`와 `ANDROID_KEYSTORE_PASSWORD_FILE`을 설정합니다. `CHAGONOTE_KEYSTORE_PASSWORD` 환경 변수도 사용할 수 있습니다. 테스트 서명 인증서는 이전 테스트 APK와 대조합니다. 키와 암호, APK는 저장소 추적 대상에서 제외합니다.
 
