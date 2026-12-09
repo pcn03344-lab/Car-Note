@@ -252,7 +252,12 @@ Android용 화면 파일은 prepare:android가 생성합니다. 생성된 assets
 Android 파일 선택과 디바이스 기능은 web/platform.js와 android/의 모듈로 연결합니다.
 app.chagonote.mobile 패키지와 https://appassets.androidplatform.net/index.html 주소를 유지합니다.
 garage-note-v1 저장 키와 기존 version:1 JSON을 호환하고, 새 스키마를 읽기 전에 이전 데이터를 보관합니다.
-기존 Android 업데이트는 원래 서명키를 사용합니다. 서명키와 암호는 Git에 넣지 않습니다.
+기존 Android 업데이트는 각 채널의 원래 서명키를 사용합니다. 서명키, 암호, APK와 개인 데이터는 Git에 넣지 않습니다.
+
+- APK 버전은 `android/versions.json`에서 관리합니다. 실기기 테스트는 `npm run build:apk -- --test`, 정식 배포는 `npm run build:apk`를 사용합니다.
+- APK 파일명은 내부 versionName을 사용한 `차고노트_Ver<versionName>.apk`입니다. 테스트는 `-test.N`을 증가시키고, 각 패키지 안에서 versionCode를 이전 빌드보다 높입니다. 이전 파일은 보관합니다.
+- 정식 버전은 오류 수정·소규모 개선에 패치, 신규 기능에 마이너, 대규모 기능·구조 변경에 메이저를 사용합니다.
+- 정식 앱은 ‘차고노트’(`app.chagonote.mobile`), 테스트 앱은 ‘차고노트 테스트’(`app.chagonote.mobile.gv70test`)로 유지합니다. 빌드 JSON과 HANDOFF.md에 실제 버전과 결과를 기록합니다.
 
 ---
 

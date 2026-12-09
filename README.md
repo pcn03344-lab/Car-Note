@@ -27,7 +27,7 @@ PC와 휴대폰은 각각 자신의 브라우저에 데이터를 저장합니다
 확인 전에는 이력·비용·완료 상태를 변경하지 않으며, 입력 수정이나 취소가 가능합니다.
 
 모바일 홈 배너는 165px이며, 정비 현황 바로 아래에 차량 목록을 배치합니다.
-차량 상세의 기본 정비 목록은 최근 기록을 기준으로 남은 거리나 기간을 게이지로 표시합니다.
+차량 상세의 필수·기타 정비 목록은 최근 기록 기준의 진행률을 표시합니다. 편집에서 항목을 삭제·복구하거나 두 분류 사이로 이동할 수 있으며, 행을 약 0.5초 누른 뒤 끌면 순서를 바꿀 수 있습니다.
 정비 일정 카드의 날짜·거리 정보와 하단 버튼 행을 분리합니다.
 
 ## PC에서 개발 서버 실행
@@ -99,41 +99,20 @@ dist 폴더를 정적 웹 호스팅에 배포합니다.
 
 ## 요청 시 Android APK 제작
 
-JDK 17 또는 21과 Android SDK API 35, Build Tools 35가 필요합니다.
-일반 Windows PC에서는 Android Studio SDK Manager에서
-Android 15 / API 35와 Build Tools 35를 설치하고 ANDROID_HOME을 지정합니다.
-PowerShell의 예시는 다음과 같습니다.
+JDK 17 또는 21, Android SDK API 35와 Build Tools 35가 필요합니다. Android Studio SDK Manager에서 설치하고 `ANDROID_HOME`을 지정합니다. Linux x64에서는 `npm run android:setup`으로 SDK를 준비할 수 있습니다.
 
-```powershell
-$env:ANDROID_HOME = "$env:LOCALAPPDATA\Android\Sdk"
-$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
-npm ci
-npm run build:apk
-```
+| 채널 | 명령 | 홈 화면 이름 | 패키지 |
+| --- | --- | --- | --- |
+| 테스트 | `npm run build:apk -- --test` | 차고노트 테스트 | `app.chagonote.mobile.gv70test` |
+| 정식 | `npm run build:apk` | 차고노트 | `app.chagonote.mobile` |
 
-Linux x64에서 SDK가 없다면 curl과 unzip을 설치한 후 아래 순서로 준비합니다.
+먼저 `npm ci`를 실행합니다. `android/versions.json`에서 채널의 버전을 확인하고, 이전 실제 빌드보다 높은 versionCode를 설정합니다. 테스트는 같은 기본 버전에서 `-test.N`을 올립니다. 정식 배포는 오류 수정·소규모 개선에 패치, 신규 기능에 마이너, 큰 기능·구조 변경에 메이저를 사용합니다.
 
-```bash
-npm ci
-npm run android:setup
-npm run build:apk
-```
+빌드 스크립트는 APK 내부의 versionName·versionCode·패키지명과 표시 이름을 검사한 뒤 `release/차고노트_Ver<versionName>.apk`와 같은 이름의 `.apk.json`을 보관합니다. 예를 들어 테스트 후보는 `차고노트_Ver1.3.0-test.3.apk`, 정식 후보는 `차고노트_Ver1.4.0.apk`입니다. 같은 이름의 기존 산출물은 보호하며, 보관된 동일 패키지 APK의 versionCode가 같거나 높으면 빌드를 중단합니다. JSON에는 파일명, 채널, 버전, 패키지명, 크기, SHA-256, 제작 시각, Git 커밋 및 미커밋 변경 여부를 기록합니다.
 
-결과 파일은 release/Chagonote.apk 입니다.
-같은 앱 위에 설치하면 Android가 업데이트로 처리합니다.
-새 배포 전 AndroidManifest.xml의 versionCode를 이전 배포보다 증가시킵니다.
-현재 소스는 기존 1.2.0보다 높은 versionCode 4 / 1.3.0으로 준비되어 있습니다.
+각 채널의 기존 서명 키가 필요합니다. 기본 경로는 정식 `android/signing/chagonote.p12` 및 `android/signing/password`, 테스트 `android/signing/test.p12` 및 `android/signing/test-password`입니다. 다른 위치를 쓰면 `ANDROID_KEYSTORE`와 `ANDROID_KEYSTORE_PASSWORD_FILE`을 설정합니다. `CHAGONOTE_KEYSTORE_PASSWORD` 환경 변수도 사용할 수 있습니다. 테스트 서명 인증서는 이전 테스트 APK와 대조합니다. 키와 암호, APK는 저장소 추적 대상에서 제외합니다.
 
-Android 도구만 확인하려면 npm run prepare:android를 사용합니다.
-이 명령은 APK를 만들지 않습니다.
-
-업데이트 서명키는 android/signing/chagonote.p12이며 암호는 같은 폴더의 password 파일에 있습니다.
-소스 ZIP에는 서명키가 제외됩니다. 별도로 제공된 Chagonote_Android_Signing_Backup.zip을
-프로젝트 폴더에 풀면 android/signing/이 복원됩니다. 이 서명 백업은 개인 보관용입니다.
-android/signing은 Git과 웹 배포에서 제외됩니다.
-다른 보관 위치를 쓸 때는 ANDROID_KEYSTORE와 ANDROID_KEYSTORE_PASSWORD_FILE을 지정합니다.
-암호 환경변수 CHAGONOTE_KEYSTORE_PASSWORD도 지원합니다.
-기존 업데이트용 키를 찾지 못하면 빌드를 중단하며 새 키를 임의 생성하지 않습니다.
+`npm run prepare:android`는 WebView용 웹 파일을 생성합니다.
 
 ## 기존 데이터와 업데이트
 
