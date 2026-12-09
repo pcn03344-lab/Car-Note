@@ -157,7 +157,8 @@ const gv70Items = Object.fromEntries(gv70Groups.flat().map(
     [key,{title,category,car:[km,months],action,mode,requirement,first,recommended,
       replacement:key === "gvFrontDiff" || key === "gvRearDiff"}]));
 const gv70ActionLabels = {check:"점검",replace:"교체",service:"정비"};
-const gv70ModelLabel = /^(?:제네시스|genesis)?gv70(?:(?:가솔린|gasoline)?(25t|35t)(?:awd|2wd|rwd)?)?$/;
+const gv70ModelLabel = /^(?:제네시스|genesis)?gv70(?:(?:가솔린|gasoline)?(25|35)(?:turbo|터보|t)(?:가솔린|gasoline)?(?:awd|2wd|rwd)?|(?:22(?:d|디젤|diesel)?|디젤|diesel)(?:awd|2wd|rwd)?)?$/;
+const electricGv70Label = /^(?:제네시스|genesis)?(?:electrifiedgv70|gv70(?:전동화(?:모델)?|electric|ev))$/;
 const gv70Engines = ["2.5T","3.5T","diesel"];
 const gv70Options = {
   awd:"AWD", elsd:"e-LSD 장착", rotation:"앞뒤 타이어 위치 교환 가능", severe:"가혹 조건으로 운행"
@@ -257,6 +258,19 @@ function createSample() {
   };
 }
 
+function normalizeMaintenanceList(settings) {
+  const uniqueKeys = items => Array.isArray(items) ?
+    [...new Set(items.filter(key => typeof key === "string" && hasOwn(maintenanceItems,key)))] : [];
+  const deleted = uniqueKeys(settings?.deleted);
+  const primary = uniqueKeys(settings?.primary);
+  const other = uniqueKeys(settings?.other).filter(key => !primary.includes(key));
+  return {
+    ...(deleted.length ? {deleted} : {}),
+    ...(primary.length ? {primary} : {}),
+    ...(other.length ? {other} : {})
+  };
+}
+
 function validateBackup(data) {
   if (!data || data.version !== 1 || (data.schemaVersion !== undefined && ![1,2].includes(data.schemaVersion)) ||
       !["vehicles","records","schedules"].every(key => Array.isArray(data[key]))) {
@@ -297,6 +311,7 @@ function validateBackup(data) {
     const hasModel = hasText(vehicle.brand,40,true) && hasText(vehicle.model,60,true);
     const identity = {...vehicle,brand:hasModel ? vehicle.brand : null,model:hasModel ? vehicle.model : null};
     const gvEngine = hasGv70Model(identity) && gv70Engine(identity);
+    const maintenanceList = normalizeMaintenanceList(vehicle.maintenanceList);
     const maintenanceRules = {};
     for (const [key,rule] of Object.entries(vehicle.maintenanceRules ?? {})) {
       if (key === "oil" || !hasOwn(maintenanceItems,key)) continue;
@@ -312,6 +327,7 @@ function validateBackup(data) {
       photoData:isVehiclePhoto(vehicle.photoData) ? vehicle.photoData : null, maintenanceRules,
       engineCc, oilAuto, oilRule:oilRule && {km:oilRule.km, months:oilRule.months, alertKm:oilRule.alertKm, alertDays:oilRule.alertDays},
       registeredDate, registeredOdometer,
+      ...(Object.keys(maintenanceList).length ? {maintenanceList} : {}),
       ...(gvEngine ? {gv70:{engine:gvEngine,
         ...Object.fromEntries(Object.keys(gv70Options).map(key => [key,typeof vehicle.gv70?.[key] === "boolean" ?
           vehicle.gv70[key] : key === "awd" && [identity.model,identity.name].some(label => {
@@ -450,7 +466,7 @@ function addMonths(date, months) {
 }
 
 function oilSchedule(vehicle) {
-  if (!vehicle.oilAuto || isElectric(vehicle)) return null;
+  if (!vehicle.oilAuto || isElectric(vehicle) || vehicle.maintenanceList?.deleted?.includes("oil")) return null;
   const rule = vehicle.oilRule ?? oilPolicy(vehicle);
   const now = today();
   const lastChange = state.records.filter(record => record.vehicleId === vehicle.id && record.oilChange && record.date <= now).sort(byDate)[0];
@@ -469,7 +485,15 @@ function identifiedModel(vehicle) {
   return vehicleModelNames[vehicle.type]?.get(modelLabelKey(vehicle.name)) ?? {brand:"",model:""};
 }
 
+function isElectricGv70(vehicle) {
+  if (vehicle.type !== "car" || !["","제네시스","genesis"].includes(modelLabelKey(vehicle.brand ?? ""))) return false;
+  const model = modelLabelKey(vehicle.model ?? "");
+  return electricGv70Label.test(model) ||
+    ((!model || model === "gv70") && electricGv70Label.test(modelLabelKey(vehicle.name ?? "")));
+}
+
 function isElectric(vehicle) {
+  if (isElectricGv70(vehicle)) return true;
   const {brand,model} = identifiedModel(vehicle);
   const electricModels = {
     "현대":/^(캐스퍼 일렉트릭|아이오닉 [569](?: N)?|넥쏘)$/,
@@ -495,7 +519,7 @@ function isElectric(vehicle) {
 }
 
 function hasGv70Model(vehicle) {
-  if (vehicle.type !== "car") return false;
+  if (vehicle.type !== "car" || isElectricGv70(vehicle)) return false;
   const brand = modelLabelKey(vehicle.brand ?? "");
   return (!brand || ["제네시스","genesis"].includes(brand)) &&
     gv70ModelLabel.test(modelLabelKey(vehicle.model || vehicle.name || ""));
@@ -503,9 +527,12 @@ function hasGv70Model(vehicle) {
 
 function gv70Engine(vehicle) {
   if (gv70Engines.includes(vehicle.gv70?.engine)) return vehicle.gv70.engine;
-  const trim = modelLabelKey(vehicle.model || vehicle.name || "").match(gv70ModelLabel)?.[1] ??
-    modelLabelKey(vehicle.name || "").match(gv70ModelLabel)?.[1];
-  return trim === "25t" ? "2.5T" : trim === "35t" ? "3.5T" : "";
+  const model = modelLabelKey(vehicle.model || "");
+  const name = modelLabelKey(vehicle.name || "");
+  const trim = [model,name].find(label => gv70ModelLabel.test(label) && !label.endsWith("gv70")) ?? "";
+  if (/gv70(?:22|디젤|diesel)/.test(trim)) return "diesel";
+  const displacement = trim.match(gv70ModelLabel)?.[1];
+  return displacement === "25" ? "2.5T" : displacement === "35" ? "3.5T" : "";
 }
 
 function isGasolineGv70(vehicle) {
@@ -523,9 +550,9 @@ function maintenanceItem(vehicle,key) {
   return (isGasolineGv70(vehicle) && gv70Items[key]) || maintenanceItems[key];
 }
 
-function maintenanceKeys(vehicle) {
-  if (isGasolineGv70(vehicle)) return gv70Groups.flatMap(group => gv70Keys(vehicle,group));
-  if (isRebel1100Dct(vehicle)) return [...rebelPrimaryKeys,...rebelOtherKeys];
+function defaultMaintenanceGroups(vehicle) {
+  if (isGasolineGv70(vehicle)) return gv70Groups.map(group => gv70Keys(vehicle,group));
+  if (isRebel1100Dct(vehicle)) return [rebelPrimaryKeys,rebelOtherKeys];
   const electric = isElectric(vehicle);
   const car = vehicle.type === "car";
   const {brand,model} = identifiedModel(vehicle);
@@ -535,10 +562,9 @@ function maintenanceKeys(vehicle) {
     (brand === "야마하" && model && model !== "볼트 R-Spec")
   );
   return [
-    ...(!electric ? ["oil"] : []),"tires","brakes","brakeFluid",
-    ...(!electric ? ["engineFilter"] : []),
-    ...(car ? ["cabinFilter","cooling"] :
-      [electric || !knownBike ? "drive" : bikeDriveItem(brand,model), ...(!electric && bikeHasCooling ? ["cooling"] : [])])
+    [...(!electric ? ["oil"] : []),"tires","brakes","brakeFluid",...(!electric ? ["engineFilter"] : [])],
+    car ? ["cabinFilter","cooling"] :
+      [electric || !knownBike ? "drive" : bikeDriveItem(brand,model), ...(!electric && bikeHasCooling ? ["cooling"] : [])]
   ];
 }
 
@@ -658,17 +684,38 @@ function maintenanceSchedules(vehicle,key) {
   return [schedule,replacement].filter(Boolean);
 }
 
-function legacyMaintenanceKeys(vehicle) {
+function legacyMaintenanceKeys(vehicle,defaults) {
   if (!isGasolineGv70(vehicle) && !isRebel1100Dct(vehicle)) return [];
-  const active = maintenanceKeys(vehicle);
   return Object.keys(vehicle.maintenanceRules ?? {}).filter(key =>
-    !active.includes(key) && !key.startsWith("gv") && !key.startsWith("rebel") &&
+    !defaults.includes(key) && !key.startsWith("gv") && !key.startsWith("rebel") &&
     maintenanceItems[key]?.[vehicle.type] && !(key === "brakeFluid" && isRebel1100Dct(vehicle)));
+}
+
+function applicableMaintenanceGroups(vehicle) {
+  const [primary,other] = defaultMaintenanceGroups(vehicle);
+  return [primary,[...other,...legacyMaintenanceKeys(vehicle,[...primary,...other])]];
+}
+
+function maintenanceGroups(vehicle) {
+  const defaults = applicableMaintenanceGroups(vehicle);
+  const settings = vehicle.maintenanceList ?? {};
+  const applicable = defaults.flat().filter(key => !settings.deleted?.includes(key));
+  const primary = settings.primary ?? [];
+  const other = settings.other ?? [];
+  const ordered = [...primary,...other];
+  return [primary,other].map((order,index) => [
+    ...order.filter(key => applicable.includes(key)),
+    ...defaults[index].filter(key => applicable.includes(key) && !ordered.includes(key))
+  ]);
+}
+
+function maintenanceKeys(vehicle) {
+  return maintenanceGroups(vehicle).flat();
 }
 
 function allSchedules() {
   return state.vehicles.reduce((schedules,vehicle) => schedules.concat(
-    [...maintenanceKeys(vehicle),...legacyMaintenanceKeys(vehicle)].flatMap(key => maintenanceSchedules(vehicle,key))),state.schedules);
+    maintenanceKeys(vehicle).flatMap(key => maintenanceSchedules(vehicle,key))),state.schedules);
 }
 
 function scheduleInfo(schedule) {
@@ -955,17 +1002,20 @@ function maintenanceRowState(vehicle,key) {
   return {text,status:"neutral",last};
 }
 
+let editingMaintenance = "";
+let openMaintenanceGroups = null;
+
 function maintenancePanel(vehicle) {
   const rebel = isRebel1100Dct(vehicle);
-  const gv70 = isGasolineGv70(vehicle);
-  const groups = gv70 ? gv70Groups.map(group => gv70Keys(vehicle,group)) :
-    rebel ? [rebelPrimaryKeys,rebelOtherKeys] : [maintenanceKeys(vehicle),[]];
-  const rows = keys => keys.map(key => {
+  const groups = maintenanceGroups(vehicle);
+  const editing = editingMaintenance === vehicle.id;
+  const rows = (keys,groupIndex) => keys.map((key,index) => {
     const {title,category} = maintenanceItem(vehicle,key);
     const {text,status,last,max,used} = maintenanceRowState(vehicle,key);
     const ref = escapeHTML(vehicle.id + ":" + key);
     const stateLabel = statusLabels[status];
-    return `<button type="button" class="maintenance-row ${status}" data-action="view-maintenance" data-id="${ref}"${rebel && rebelPriorityKeys.has(key) ? ' data-priority="highest"' : ""}>
+    return `<div class="maintenance-entry" data-key="${key}">
+    <button type="button" class="maintenance-row ${status}" data-action="view-maintenance" data-id="${ref}"${rebel && rebelPriorityKeys.has(key) ? ' data-priority="highest"' : ""}>
       ${maintenanceIcon(title,category)}
       <span class="maintenance-title">
         <strong>${title}</strong>
@@ -974,21 +1024,32 @@ function maintenancePanel(vehicle) {
         <small>${last ? compactDate(last.date) + " · " + compactKm(last.odometer) : "정비 기록 없음"}</small>
       </span>
       <span class="maintenance-next"><span>${text}</span>${stateLabel && text !== stateLabel ? `<small>${stateLabel}</small>` : ""}</span>
-    </button>`;
+    </button>
+    ${editing ? `<div class="maintenance-edit-actions">
+      <button type="button" class="btn btn-plain maintenance-up" aria-label="위로 이동" data-action="shift-maintenance" data-id="${ref}:-1"${index === 0 ? " disabled" : ""}>${icon("chevron")}</button>
+      <button type="button" class="btn btn-plain maintenance-down" aria-label="아래로 이동" data-action="shift-maintenance" data-id="${ref}:1"${index === keys.length - 1 ? " disabled" : ""}>${icon("chevron")}</button>
+      ${button(groupIndex === 0 ? "기타로 이동" : "필수로 이동","move-maintenance",{id:ref})}
+      ${button("삭제","delete-maintenance",{id:ref,kind:"danger"})}
+    </div>` : ""}
+    </div>`;
   }).join("");
-  const group = (title,keys,open = false) => `<details class="maintenance-group"${open ? " open" : ""}>
+  const group = (title,keys,groupIndex) => `<details class="maintenance-group" data-group="${groupIndex}"${(openMaintenanceGroups?.[groupIndex] ?? groupIndex === 0) ? " open" : ""}>
     <summary>${title} <span class="maintenance-count" aria-label="${keys.length}개">${keys.length}</span>${icon("chevron")}</summary>
-    <div class="maintenance-list">${keys.length ? rows(keys) : '<p class="maintenance-empty">적용 항목 없음</p>'}</div>
+    <div class="maintenance-list" data-group="${groupIndex}">${keys.length ? rows(keys,groupIndex) : '<p class="maintenance-empty">적용 항목 없음</p>'}</div>
   </details>`;
-  const legacy = legacyMaintenanceKeys(vehicle);
-  return `<section class="panel maintenance-panel" aria-label="정비 항목">
+  const restorable = applicableMaintenanceGroups(vehicle).flat().filter(key => vehicle.maintenanceList?.deleted?.includes(key));
+  return `<section class="panel maintenance-panel" data-vehicle="${escapeHTML(vehicle.id)}" aria-label="정비 항목">
+    <div class="maintenance-toolbar">
+      ${editing ? '<p>길게 눌러 순서를 바꾸거나 필수·기타로 이동할 수 있습니다.</p>' : ""}
+      ${editing && restorable.length ? button("삭제 항목 복구","restore-maintenance-menu",{id:vehicle.id}) : ""}
+      ${button(editing ? "완료" : "편집","toggle-maintenance-edit",{id:vehicle.id,kind:editing ? "dark" : "plain"})}
+    </div>
     ${hasGv70Model(vehicle) && !gv70Engine(vehicle) ? `<div class="maintenance-spec">
       <p>가솔린 GV70의 차종별 정비 목록을 보려면 엔진과 차량 사양을 확인하세요.</p>
       ${button("GV70 사양 확인","edit-vehicle",{id:vehicle.id})}</div>` : ""}
-    ${group("필수 정비 항목",groups[0],true)}
-    ${group("기타 정비 항목",groups[1])}
-    ${legacy.length ? group("기존 사용자 설정",legacy) : ""}
-    <div class="maintenance-footer">${button("정비 기록 추가","add-record",{id:vehicle.id,symbol:"plus",kind:"dark"})}</div>
+    ${group("필수 정비 항목",groups[0],0)}
+    ${group("기타 정비 항목",groups[1],1)}
+    ${!editing ? `<div class="maintenance-footer">${button("정비 기록 추가","add-record",{id:vehicle.id,symbol:"plus",kind:"dark"})}</div>` : ""}
   </section>`;
 }
 
@@ -1033,8 +1094,7 @@ function vehiclesPage(id) {
   }
   const records = state.records.filter(record => record.vehicleId === id).sort(byDate);
   const schedules = sortSchedules(state.schedules.filter(schedule => schedule.vehicleId === id && !schedule.completionRecordId));
-  const plannedCount = schedules.length + [...maintenanceKeys(vehicle),...legacyMaintenanceKeys(vehicle)]
-    .flatMap(key => maintenanceSchedules(vehicle,key)).length;
+  const plannedCount = schedules.length + maintenanceKeys(vehicle).flatMap(key => maintenanceSchedules(vehicle,key)).length;
   const preset = isRebel1100Dct(vehicle) ? rebel1100Dct : null;
   const rebelSe = preset && modelLabelKey(vehicle.model || vehicle.name).endsWith("se");
   return `${simpleLink("내 차량 목록","vehicles","link","back")}
@@ -1222,6 +1282,10 @@ function dataPage() {
 
 function render() {
   const {page,id} = route();
+  const current = main.querySelector(".maintenance-panel");
+  openMaintenanceGroups = page === "vehicles" && current?.dataset.vehicle === id ?
+    Array.from(current.querySelectorAll(".maintenance-group"),group => group.open) : null;
+  if (editingMaintenance !== id || page !== "vehicles") editingMaintenance = "";
   for (const key of ["vehicle","scheduleVehicle","costVehicle"]) {
     if (filters[key] && !findVehicle(filters[key])) filters[key] = "";
   }
@@ -1348,7 +1412,8 @@ function vehicleDialog(id = "") {
   const selection = vehicleSelection(item);
   const specs = item?.gv70;
   const gv70Fields = [
-    field("gv70Engine","GV70 엔진",select("gv70Engine",option("","미확인",specs?.engine) +
+    field("gv70Engine","GV70 엔진",select("gv70Engine",option("","엔진 사양 선택",specs?.engine) +
+      option("unknown","모르겠음 · 나중에 설정",item && !specs?.engine ? "unknown" : specs?.engine) +
       option("2.5T","가솔린 2.5T",specs?.engine) + option("3.5T","가솔린 3.5T",specs?.engine) +
       option("diesel","디젤",specs?.engine)),true,true),
     field("gv70InService","최초 운행일 " + optional,input("gv70InService",specs?.inService,
@@ -1387,6 +1452,7 @@ function vehicleDialog(id = "") {
       const vehicle = {id:item?.id ?? newId(), ...selected, type, year:numberValue(values,"year"), odometer,
         photo:current?.type === type && current.name === selected.name ? current.photo : null, sample:false,
         photoData:current?.type === type ? current.photoData : null, maintenanceRules:current?.maintenanceRules ?? {},
+        maintenanceList:current?.maintenanceList,
         engineCc:type === "bike" ? numberValue(values,"engineCc") : null, oilAuto:current?.oilAuto ?? values.has("oilAuto"),
         oilRule:current?.oilRule ?? null, registeredDate:current?.registeredDate ?? today(),
         registeredOdometer:current?.registeredOdometer ?? odometer};
@@ -1406,6 +1472,7 @@ function vehicleDialog(id = "") {
   const ccInput = editor.querySelector("#field-engineCc");
   const engineInput = editor.querySelector("#field-gv70Engine");
   engineInput.addEventListener("change",refreshGv70Fields);
+  nameInput.addEventListener("input",refreshGv70Fields);
   ccInput.addEventListener("input",refreshPolicy);
   typeInput.addEventListener("change",() => {
     brandInput.innerHTML = brandOptions(typeInput.value);
@@ -1442,7 +1509,13 @@ function vehicleDialog(id = "") {
   }
 
   function refreshGv70Fields() {
-    const model = hasGv70Model({type:typeInput.value,brand:brandInput.value,model:modelInput.value});
+    const candidate = {type:typeInput.value,brand:brandInput.value === CUSTOM_VEHICLE ? "" : brandInput.value,
+      model:modelInput.value === CUSTOM_VEHICLE ? nameInput.value : modelInput.value,
+      name:brandInput.value === CUSTOM_VEHICLE ? nameInput.value : ""};
+    const model = hasGv70Model(candidate);
+    const inferred = model && gv70Engine(candidate);
+    if (inferred && (!engineInput.value || engineInput.value === "unknown")) engineInput.value = inferred;
+    engineInput.required = model && !item;
     const gasoline = model && ["2.5T","3.5T"].includes(engineInput.value);
     for (const [name,visible] of [["gv70Engine",model],["gv70InService",gasoline],
       ...Object.keys(gv70Options).map(key => ["gv70-" + key,gasoline])]) {
@@ -1642,7 +1715,7 @@ function withMaintenanceItem(ref,open) {
   if (typeof ref !== "string") return;
   const [id,key,action] = ref.split(":");
   const vehicle = findVehicle(id);
-  if (vehicle && [...maintenanceKeys(vehicle),...legacyMaintenanceKeys(vehicle)].includes(key)) open(vehicle,key,action);
+  if (vehicle && maintenanceKeys(vehicle).includes(key)) open(vehicle,key,action);
 }
 
 function maintenanceRuleDialog(vehicle,key) {
@@ -1767,6 +1840,31 @@ function exportCsv() {
   }
 }
 
+function saveMaintenanceList(vehicle,settings,message) {
+  const vehicles = state.vehicles.map(row => row.id === vehicle.id ? {...row,maintenanceList:settings} : row);
+  finish({...state,vehicles},message);
+}
+
+function saveMaintenanceOrder(vehicle,groups,message) {
+  const settings = vehicle.maintenanceList ?? {};
+  const visible = groups.flat();
+  const [primary,other] = groups.map((group,index) => [
+    ...group,...(settings[index === 0 ? "primary" : "other"] ?? []).filter(key => !visible.includes(key))
+  ]);
+  saveMaintenanceList(vehicle,{...settings,primary,other},message);
+}
+
+function changeMaintenanceOrder(vehicle,key,target) {
+  const groups = maintenanceGroups(vehicle);
+  const group = groups.find(items => items.includes(key));
+  if (!group) return;
+  const oldIndex = group.indexOf(key);
+  if (target < 0 || target >= group.length || target === oldIndex) return;
+  group.splice(oldIndex,1);
+  group.splice(target,0,key);
+  saveMaintenanceOrder(vehicle,groups,"정비 항목 순서를 저장했습니다.");
+}
+
 const actions = {
   "add-vehicle":() => vehicleDialog(),
   "edit-vehicle":id => vehicleDialog(id),
@@ -1779,6 +1877,52 @@ const actions = {
     vehicleId:vehicle.id,oilOnly:key === "oil",maintenanceKey:key === "oil" ? "" : key,maintenanceAction:action
   })),
   "view-maintenance":ref => withMaintenanceItem(ref,maintenanceDetail),
+  "toggle-maintenance-edit":id => {
+    if (!findVehicle(id) || route().id !== id) return;
+    editingMaintenance = editingMaintenance === id ? "" : id;
+    render();
+    main.querySelector('[data-action="toggle-maintenance-edit"]')?.focus({preventScroll:true});
+  },
+  "delete-maintenance":ref => withMaintenanceItem(ref,(vehicle,key) => {
+    if (editingMaintenance !== vehicle.id) return;
+    const title = maintenanceItem(vehicle,key).title;
+    confirmAction("정비 항목을 삭제할까요?",title + " 항목을 목록과 자동 일정에서 제외합니다. 기존 이력과 직접 등록한 일정은 보존됩니다.","삭제",() => {
+      const current = findVehicle(vehicle.id);
+      if (!current || !maintenanceKeys(current).includes(key)) return closeDialog();
+      const settings = current.maintenanceList ?? {};
+      saveMaintenanceList(current,{...settings,deleted:[...(settings.deleted ?? []),key]},"정비 항목을 삭제했습니다.");
+    });
+  }),
+  "restore-maintenance-menu":id => {
+    const vehicle = findVehicle(id);
+    if (!vehicle || editingMaintenance !== id) return;
+    const keys = applicableMaintenanceGroups(vehicle).flat().filter(key => vehicle.maintenanceList?.deleted?.includes(key));
+    if (!keys.length) return;
+    const options = keys.map(key => option(key,maintenanceItem(vehicle,key).title,"")).join("");
+    dialogForm("삭제한 정비 항목 복구",field("restoreKey","정비 항목",select("restoreKey",options,"required"),true),{
+      submit:"복구",onSave(values) {
+        const current = findVehicle(id);
+        const key = textValue(values,"restoreKey");
+        if (!current || !applicableMaintenanceGroups(current).flat().includes(key) ||
+            !current.maintenanceList?.deleted?.includes(key)) return closeDialog();
+        const settings = current.maintenanceList;
+        saveMaintenanceList(current,{...settings,deleted:settings.deleted.filter(item => item !== key)},"정비 항목을 복구했습니다.");
+      }
+    });
+  },
+  "move-maintenance":ref => withMaintenanceItem(ref,(vehicle,key) => {
+    if (editingMaintenance !== vehicle.id) return;
+    const groups = maintenanceGroups(vehicle);
+    const source = groups[0].includes(key) ? 0 : 1;
+    groups[source] = groups[source].filter(item => item !== key);
+    groups[1 - source].push(key);
+    saveMaintenanceOrder(vehicle,groups,"정비 항목을 이동했습니다.");
+  }),
+  "shift-maintenance":ref => withMaintenanceItem(ref,(vehicle,key,step) => {
+    if (editingMaintenance !== vehicle.id || !["-1","1"].includes(step)) return;
+    const group = maintenanceGroups(vehicle).find(items => items.includes(key));
+    changeMaintenanceOrder(vehicle,key,group.indexOf(key) + Number(step));
+  }),
   "edit-maintenance-rule":ref => withMaintenanceItem(ref,maintenanceRuleDialog),
   "load-oil-defaults":loadOilDefaults,
   "edit-record":id => recordDialog({id}),
@@ -1798,9 +1942,129 @@ const actions = {
   "import-backup":() => GaragePlatform.openBackup()
 };
 
+let maintenanceDrag;
+let suppressMaintenanceClickUntil = 0;
+
+function beginMaintenanceDrag(target,x,y,id,source) {
+  if (maintenanceDrag) return;
+  const row = target.closest(".maintenance-row");
+  const entry = row?.closest(".maintenance-entry");
+  const list = entry?.parentElement;
+  if (!list || list.children.length < 2) return;
+  const entries = Array.from(list.children);
+  const drag = {entry,list,entries,index:entries.indexOf(entry),x,y,id,source,
+    vehicleId:list.closest(".maintenance-panel").dataset.vehicle};
+  maintenanceDrag = drag;
+  drag.timer = setTimeout(() => {
+    if (!entry.isConnected) return endMaintenanceDrag(false);
+    drag.active = true;
+    entry.classList.add("is-dragging");
+    list.classList.add("is-dragging");
+  },500);
+}
+
+function locateMaintenanceDrop() {
+  const drag = maintenanceDrag;
+  if (!drag?.active || !drag.moved || !drag.entry.isConnected) return;
+  const candidates = drag.entries.filter(entry => entry !== drag.entry);
+  const before = candidates.find(entry => {
+    const box = entry.getBoundingClientRect();
+    return drag.y < box.top + box.height / 2;
+  });
+  const marker = before ?? candidates[candidates.length - 1];
+  drag.marker?.classList.remove("drop-before","drop-after");
+  marker.classList.add(before ? "drop-before" : "drop-after");
+  drag.marker = marker;
+  drag.target = before ? candidates.indexOf(before) : candidates.length;
+
+  const mobileNav = document.querySelector("#mobile-nav");
+  const bottom = mobileNav.offsetHeight ? mobileNav.getBoundingClientRect().top : innerHeight;
+  const edge = 65;
+  const speed = drag.y < edge ? -Math.min(18,(edge - drag.y) / 3) :
+    drag.y > bottom - edge ? Math.min(18,(drag.y - bottom + edge) / 3) : 0;
+  if (speed && ((speed < 0 && scrollY > 0) || (speed > 0 && scrollY + innerHeight < document.documentElement.scrollHeight))) {
+    window.scrollBy(0,Math.sign(speed) * Math.max(1,Math.round(Math.abs(speed))));
+    drag.frame = requestAnimationFrame(locateMaintenanceDrop);
+  }
+}
+
+function moveMaintenanceDrag(x,y,id,source,event) {
+  const drag = maintenanceDrag;
+  if (!drag || drag.id !== id || drag.source !== source) return;
+  if (!drag.active) {
+    if (Math.hypot(x - drag.x,y - drag.y) > 8) endMaintenanceDrag(false);
+    return;
+  }
+  if (event.cancelable) event.preventDefault();
+  drag.y = y;
+  drag.moved = true;
+  cancelAnimationFrame(drag.frame);
+  locateMaintenanceDrop();
+}
+
+function endMaintenanceDrag(save,event) {
+  const drag = maintenanceDrag;
+  if (!drag) return;
+  maintenanceDrag = null;
+  clearTimeout(drag.timer);
+  cancelAnimationFrame(drag.frame);
+  drag.entry.classList.remove("is-dragging");
+  drag.list.classList.remove("is-dragging");
+  drag.marker?.classList.remove("drop-before","drop-after");
+  if (!drag.active) return;
+  if (event?.cancelable) event.preventDefault();
+  suppressMaintenanceClickUntil = Date.now() + 450;
+  if (save && drag.entry.isConnected && drag.target !== undefined) {
+    const vehicle = findVehicle(drag.vehicleId);
+    if (vehicle && route().id === vehicle.id) changeMaintenanceOrder(vehicle,drag.entry.dataset.key,drag.target);
+  }
+}
+
+main.addEventListener("pointerdown",event => {
+  if (event.pointerType !== "touch" && event.button === 0) {
+    beginMaintenanceDrag(event.target,event.clientX,event.clientY,event.pointerId,"pointer");
+  }
+});
+document.addEventListener("pointermove",event => {
+  moveMaintenanceDrag(event.clientX,event.clientY,event.pointerId,"pointer",event);
+});
+document.addEventListener("pointerup",event => {
+  if (maintenanceDrag?.source === "pointer" && maintenanceDrag.id === event.pointerId) endMaintenanceDrag(true,event);
+});
+document.addEventListener("pointercancel",event => {
+  if (maintenanceDrag?.source === "pointer" && maintenanceDrag.id === event.pointerId) endMaintenanceDrag(false);
+});
+main.addEventListener("touchstart",event => {
+  if (event.touches.length !== 1) return endMaintenanceDrag(false);
+  const touch = event.changedTouches[0];
+  beginMaintenanceDrag(event.target,touch.clientX,touch.clientY,touch.identifier,"touch");
+},{passive:true});
+document.addEventListener("touchmove",event => {
+  if (event.touches.length !== 1) return endMaintenanceDrag(false);
+  const touch = event.changedTouches[0];
+  moveMaintenanceDrag(touch.clientX,touch.clientY,touch.identifier,"touch",event);
+},{passive:false});
+for (const name of ["touchend","touchcancel"]) {
+  document.addEventListener(name,event => {
+    if (maintenanceDrag?.source === "touch" &&
+        Array.from(event.changedTouches).some(touch => maintenanceDrag.id === touch.identifier)) {
+      endMaintenanceDrag(name === "touchend",event);
+    }
+  },{passive:false});
+}
+main.addEventListener("contextmenu",event => {
+  if (event.target.closest(".maintenance-row")) event.preventDefault();
+});
+document.addEventListener("keydown",event => {
+  if (event.key === "Escape" && maintenanceDrag) endMaintenanceDrag(false,event);
+});
+window.addEventListener("blur",() => endMaintenanceDrag(false));
+
 document.addEventListener("click",event => {
   const target = event.target.closest("[data-action]");
   if (!target) return;
+  if (target.dataset.action === "view-maintenance" &&
+      (maintenanceDrag?.active || (event.detail > 0 && Date.now() < suppressMaintenanceClickUntil))) return;
   actions[target.dataset.action]?.(target.dataset.id);
 });
 
@@ -1863,6 +2127,7 @@ window.reviewGarageBackup = text => {
 };
 
 window.addEventListener("hashchange",() => {
+  endMaintenanceDrag(false);
   closeDialog();
   render();
   window.scrollTo(0,0);

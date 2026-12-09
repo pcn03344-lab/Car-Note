@@ -376,3 +376,22 @@ dialog::backdrop{background:#131b18a0;backdrop-filter:blur(2px)}
   .maintenance-footer .btn{pointer-events:auto}
   .vehicle-overview .detail-card{padding:6px 1px}
 }
+
+.maintenance-toolbar{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap;padding-block:6px}
+.maintenance-toolbar p{flex:1 0 180px;font-size:.775rem;color:var(--muted)}
+.maintenance-toolbar .btn{min-height:36px;padding:4px 10px}
+.maintenance-edit-actions{display:flex;justify-content:flex-end;gap:5px;flex-wrap:wrap;padding:0 0 7px}
+.maintenance-edit-actions .btn{min-height:34px;padding:4px 7px;font-size:.75rem}
+.maintenance-up svg{transform:rotate(-90deg)}
+.maintenance-down svg{transform:rotate(90deg)}
+.maintenance-edit-actions button:disabled{opacity:.4;cursor:default}
+.maintenance-entry{position:relative;min-width:0}
+.maintenance-row{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.maintenance-entry.is-dragging{z-index:1;background:#edf4e5;box-shadow:0 2px 8px #24371e32}
+.maintenance-entry.drop-before::before,.maintenance-entry.drop-after::after{
+  content:"";position:absolute;z-index:2;left:0;right:0;height:3px;border-radius:3px;background:#467739;pointer-events:none
+}
+.maintenance-entry.drop-before::before{top:-1px}
+.maintenance-entry.drop-after::after{bottom:-1px}
+.maintenance-list.is-dragging{cursor:grabbing}
+.maintenance-list.is-dragging .maintenance-row{cursor:grabbing}

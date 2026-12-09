@@ -21,7 +21,7 @@ function app({data = null,checkpoint = null,native = null} = {}) {
   }
   w.eval(scripts.join("\n") + `
     window.qa={get:()=>state,createSample,validateBackup,vehicleDialog,recordDialog,oilSchedule,allSchedules,
-      maintenanceStatus,maintenanceKeys,update,actions,startupError,storageBlocked,vehiclesPage,
+      maintenanceStatus,maintenanceKeys,maintenanceGroups,update,actions,render,startupError,storageBlocked,vehiclesPage,
       scheduleInfo,scheduleCard,schedulesPage,missingMaintenanceHistory,today};
   `);
   return {dom,w,q:w.qa,d:w.document,close:() => dom.window.close()};
@@ -40,11 +40,12 @@ function submit(a) {
   sendForm(a);
   assert.equal(a.d.getElementById("editor").open,false,a.d.querySelector(".form-error")?.textContent);
 }
-function create(a,type,brand,model,odometer) {
+function create(a,type,brand,model,odometer,engine = "unknown") {
   a.q.vehicleDialog();
   choose(a,"type",type);
   choose(a,"brand",brand);
   choose(a,"model",model);
+  if (field(a,"gv70Engine").required) choose(a,"gv70Engine",engine);
   field(a,"odometer").value = String(odometer);
   submit(a);
   return a.q.get().vehicles.at(-1);
@@ -324,7 +325,7 @@ test("Rebel 1100 DCT registers ordered maintenance and retains changes across re
   assert.deepEqual(titles(other),[
     "초기 정비","체인 슬라이더 점검","배터리","앞 타이어 공기압","뒤 타이어 공기압","연료호스","스로틀 작동 상태","엔진 공회전 상태","크랭크케이스 브리더 청소","냉각 계통","앞 서스펜션","뒤 서스펜션","스티어링 베어링","앞 포크 오일·오일씰","앞 휠 베어링","뒤 휠 베어링","전조등","방향지시등","후미등·제동등","경음기","사이드스탠드","볼트·너트 체결 상태"
   ]);
-  assert.deepEqual(Array.from(screen.querySelectorAll('[data-priority="highest"]')),Array.from(primary.children).slice(0,8));
+  assert.deepEqual(Array.from(screen.querySelectorAll('[data-priority="highest"]')),Array.from(primary.querySelectorAll(".maintenance-row")).slice(0,8));
   const keys = a.q.maintenanceKeys(bike);
   assert.equal(new Set(keys).size,43);
   const intervals = keys.map(key => {
@@ -504,14 +505,14 @@ test("legacy vehicle labels apply presets without changing IDs, mileage, records
   const a = app({data:old});
   const [savedCar,savedBike] = a.q.get().vehicles;
   assert.equal(savedCar.gv70.engine,"2.5T");
-  assert.equal(a.q.maintenanceKeys(savedCar).length,38);
+  assert.equal(a.q.maintenanceKeys(savedCar).length,39);
   assert.equal(a.q.maintenanceKeys(savedBike).length,43);
   assert.equal(a.q.maintenanceKeys({...savedBike,name:"Honda Rebel 1100 Manual"}).includes("rebelDctFilter"),false);
   assert.equal(a.q.maintenanceKeys({...savedBike,name:"CMX1100D"}).length,43);
   assert.equal(a.q.maintenanceStatus(savedBike,"oil").rule.km,3500);
   assert.equal(a.q.maintenanceStatus(savedBike,"rebelChainLube").last.id,"demo-r2");
   assert.equal(savedCar.maintenanceRules.tires.km,5000);
-  assert.match(a.q.vehiclesPage(savedCar.id),/기존 사용자 설정/);
+  assert(a.q.maintenanceGroups(savedCar)[1].includes("tires"));
   assert(a.q.allSchedules().some(schedule => schedule.vehicleId === savedCar.id && schedule.maintenanceKey === "tires"));
   assert.deepEqual(JSON.parse(JSON.stringify(a.q.get().records)),old.records);
   assert.deepEqual(JSON.parse(JSON.stringify(a.q.get().schedules)),old.schedules);
@@ -572,4 +573,174 @@ test("compact maintenance lists open the correct detail and preserve record and 
   page.querySelector(".maintenance-footer button").click();
   assert.equal(field(a,"vehicle").value,car.id);
   a.close();
+});
+
+test("GV70 registration confirms the powertrain and recognizes legacy gasoline, diesel and electric labels",() => {
+  const a = app();
+  a.q.vehicleDialog();
+  choose(a,"brand","제네시스");
+  choose(a,"model","GV70");
+  assert.equal(field(a,"gv70Engine").required,true);
+  assert.equal(a.d.querySelector("#editor-form").checkValidity(),false);
+  a.q.actions["close-dialog"]();
+  for (const engine of ["2.5T","3.5T"]) {
+    const car = create(a,"car","제네시스","GV70",0,engine);
+    assert.equal(car.gv70.engine,engine);
+    assert.deepEqual(Array.from(a.q.maintenanceGroups(car),group => group.length),[16,22]);
+  }
+  const diesel = create(a,"car","제네시스","GV70",0,"diesel");
+  assert.deepEqual(Array.from(a.q.maintenanceGroups(diesel),group => group.length),[5,2]);
+  const electric = create(a,"car","제네시스","GV70 전동화 모델",0);
+  assert(!a.q.maintenanceKeys(electric).includes("oil"));
+  const pcx = create(a,"bike","혼다","PCX 125",0);
+  assert(a.q.maintenanceGroups(pcx)[1].includes("cvtBelt"));
+
+  const source = JSON.parse(JSON.stringify(a.q.get()));
+  const [demo] = source.vehicles;
+  const legacy = (name,model) => a.q.validateBackup({...source,vehicles:source.vehicles.map(row =>
+    row.id === demo.id ? {...row,name,model,gv70:undefined} : row)}).vehicles[0];
+  const turbo = legacy("제네시스 GV70 가솔린 3.5 터보 AWD","GV70 3.5 터보 AWD");
+  assert.equal(turbo.gv70.engine,"3.5T");
+  assert(turbo.gv70.awd && a.q.maintenanceKeys(turbo).includes("gvFrontDiff"));
+  assert.equal(legacy("제네시스 GV70 2.2 디젤","GV70 2.2 디젤").gv70.engine,"diesel");
+  assert(!a.q.maintenanceKeys(legacy("Genesis Electrified GV70","Electrified GV70")).includes("oil"));
+  assert.match(a.q.vehiclesPage(demo.id),/GV70 사양 확인/);
+  a.close();
+});
+
+test("vehicle maintenance deletion, restoration, grouping and backup preserve records and rules",() => {
+  const a = app();
+  const [car,bike] = a.q.get().vehicles;
+  const original = JSON.parse(JSON.stringify(a.q.get()));
+  a.w.location.hash = "vehicles/" + car.id;
+  a.q.render();
+  const click = (action,key) => a.d.querySelector('[data-action="' + action + '"]' +
+    (key ? '[data-id="' + car.id + ":" + key + '"]' : "")).click();
+  const edit = () => click("toggle-maintenance-edit");
+  const snapshot = () => a.q.get().vehicles.find(row => row.id === car.id);
+  const group = index => a.d.querySelectorAll(".maintenance-group")[index];
+  const auto = () => a.q.allSchedules().filter(row => row.automatic && row.vehicleId === car.id).map(row => row.maintenanceKey);
+  const editor = a.d.querySelector("#editor");
+
+  assert.equal(a.d.querySelector('[data-action="delete-maintenance"]'),null);
+  edit();
+  group(1).querySelector("summary").click();
+  assert(group(1).open);
+  click("delete-maintenance","oil");
+  assert(editor.open);
+  a.q.actions["close-dialog"]();
+  assert(auto().includes("oil"));
+  click("delete-maintenance","oil");
+  submit(a);
+  assert(!auto().includes("oil"));
+  assert(!a.q.maintenanceKeys(snapshot()).includes("oil"));
+  click("delete-maintenance","cabinFilter");
+  submit(a);
+  assert(!auto().includes("cabinFilter"));
+  assert(group(1).open);
+  for (const key of ["oil","cabinFilter"]) {
+    click("restore-maintenance-menu");
+    choose(a,"restoreKey",key);
+    submit(a);
+    assert(auto().includes(key));
+  }
+
+  click("move-maintenance","oil");
+  assert(a.q.maintenanceGroups(snapshot())[1].includes("oil"));
+  assert.match(group(0).querySelector("summary").textContent,/필수 정비 항목 4/);
+  click("move-maintenance","cabinFilter");
+  assert(a.q.maintenanceGroups(snapshot())[0].includes("cabinFilter"));
+  assert.match(group(0).querySelector("summary").textContent,/필수 정비 항목 5/);
+  click("shift-maintenance","cabinFilter:-1");
+  assert.equal(a.q.maintenanceGroups(snapshot())[0][3],"cabinFilter");
+  click("delete-maintenance","cooling");
+  submit(a);
+  edit();
+  assert.equal(a.d.querySelector('[data-action="delete-maintenance"]'),null);
+
+  const restored = app({data:a.w.localStorage.getItem("garage-note-v1")});
+  const [saved,otherVehicle] = restored.q.get().vehicles;
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.maintenanceList)),JSON.parse(JSON.stringify(snapshot().maintenanceList)));
+  assert.deepEqual(Array.from(restored.q.maintenanceGroups(saved)[0]),Array.from(a.q.maintenanceGroups(snapshot())[0]));
+  assert(!restored.q.maintenanceKeys(saved).includes("cooling"));
+  assert.equal(new Set(restored.q.maintenanceKeys(saved)).size,restored.q.maintenanceKeys(saved).length);
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.q.get().records)),original.records);
+  assert.deepEqual(JSON.parse(JSON.stringify(restored.q.get().schedules)),original.schedules);
+  assert.deepEqual(JSON.parse(JSON.stringify(otherVehicle)),original.vehicles.find(row => row.id === bike.id));
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.maintenanceRules)),original.vehicles[0].maintenanceRules);
+  assert.equal(saved.odometer,car.odometer);
+  restored.close();
+  a.close();
+});
+
+test("maintenance long press suppresses details, cancels safely and saves movement after activation",async () => {
+  const a = app();
+  const car = a.q.get().vehicles[0];
+  a.w.location.hash = "vehicles/" + car.id;
+  a.q.render();
+  await new Promise(resolve => setTimeout(resolve,20));
+  const entries = () => Array.from(a.d.querySelectorAll('.maintenance-list[data-group="0"] .maintenance-entry'));
+  const first = () => entries()[0].querySelector(".maintenance-row");
+  const waitForHold = () => new Promise(resolve => setTimeout(resolve,530));
+  const touch = (type,target,y) => {
+    const event = new a.w.Event(type,{bubbles:true,cancelable:true});
+    const finger = {identifier:1,clientX:100,clientY:y};
+    Object.defineProperties(event,{changedTouches:{value:[finger]},touches:{value:type === "touchend" ? [] : [finger]}});
+    target.dispatchEvent(event);
+    return event;
+  };
+  const layout = () => entries().forEach((entry,index) => {
+    entry.getBoundingClientRect = () => ({top:100+index*75,height:75});
+  });
+  const editor = a.d.querySelector("#editor");
+  first().click();
+  assert(editor.open);
+  a.q.actions["close-dialog"]();
+  const initial = entries().map(entry => entry.dataset.key);
+
+  layout();
+  touch("touchstart",first(),140);
+  assert.equal(touch("touchmove",first(),170).defaultPrevented,false);
+  await waitForHold();
+  assert.equal(a.d.querySelector(".is-dragging"),null);
+  touch("touchend",first(),170);
+  assert.deepEqual(entries().map(entry => entry.dataset.key),initial);
+
+  for (const end of ["touchcancel","touchend"]) {
+    layout();
+    touch("touchstart",first(),140);
+    await waitForHold();
+    assert(a.d.querySelector(".maintenance-entry.is-dragging"));
+    assert.equal(touch("touchmove",first(),330).defaultPrevented,true);
+    assert(a.d.querySelector(".drop-before,.drop-after"));
+    touch(end,first(),330);
+    assert.equal(editor.open,false);
+    assert.equal(a.d.querySelector(".is-dragging"),null);
+    if (end === "touchcancel") assert.deepEqual(entries().map(entry => entry.dataset.key),initial);
+  }
+  assert.deepEqual(entries().map(entry => entry.dataset.key),[initial[1],initial[2],initial[0],...initial.slice(3)]);
+  assert.deepEqual(JSON.parse(a.w.localStorage.getItem("garage-note-v1")).vehicles[0].maintenanceList.primary,
+    entries().map(entry => entry.dataset.key));
+  a.close();
+});
+
+test("newly applicable preset items are added without resetting stored ordering and hidden items",() => {
+  const sample = app();
+  const source = JSON.parse(JSON.stringify(sample.q.get()));
+  const [car] = source.vehicles;
+  car.gv70 = {engine:"2.5T",awd:false};
+  car.maintenanceList = {primary:["gvFrontDiff","gvFrontTire","oil","oil"],other:["gvFrontTire","gvAirFilter"],
+    deleted:["gvTransfer","gvTransfer"]};
+  const restored = app({data:source});
+  const before = restored.q.get().vehicles[0];
+  assert.deepEqual(Array.from(restored.q.maintenanceGroups(before)[0]).slice(0,2),["gvFrontTire","oil"]);
+  assert(!restored.q.maintenanceKeys(before).includes("gvFrontDiff"));
+  const enabled = {...before,gv70:{...before.gv70,awd:true,elsd:true}};
+  const [primary,other] = Array.from(restored.q.maintenanceGroups(enabled),group => Array.from(group));
+  assert.deepEqual(primary.slice(0,3),["gvFrontDiff","gvFrontTire","oil"]);
+  assert(other.includes("gvElsd"));
+  assert(!primary.includes("gvTransfer") && !other.includes("gvTransfer"));
+  assert.equal(new Set([...primary,...other]).size,primary.length + other.length);
+  restored.close();
+  sample.close();
 });
