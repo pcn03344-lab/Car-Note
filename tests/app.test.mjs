@@ -80,7 +80,7 @@ test("automatic schedules require actual history and restart from confirmed main
   a.close();
 });
 
-test("vehicle detail shows remaining oil life against the relevant distance or calendar interval",() => {
+test("vehicle detail shows consumed oil life against the relevant distance or calendar interval",() => {
   const a = app();
   const bike = a.q.get().vehicles.find(vehicle => vehicle.id === "demo-rebel");
   function oilMeter() {
@@ -90,23 +90,23 @@ test("vehicle detail shows remaining oil life against the relevant distance or c
   }
   const initial = oilMeter();
   assert.equal(initial.max,3000);
-  assert.equal(initial.value,1380);
-  assert.equal(initial.getAttribute("aria-valuetext"),"1,380 km 남음");
+  assert.equal(initial.value,1620);
+  assert.equal(initial.getAttribute("aria-valuetext"),"54% 사용 · 9,200km");
 
   function setRule(changes) {
     const data = a.q.get();
     assert(a.q.update({...data,vehicles:data.vehicles.map(v => v.id === bike.id ? {...v,...changes} : v)}));
   }
   setRule({odometer:9300});
-  assert.equal(oilMeter().value,0);
-  assert.equal(oilMeter().getAttribute("aria-valuetext"),"100 km 초과");
+  assert.equal(oilMeter().value,3000);
+  assert.equal(oilMeter().getAttribute("aria-valuetext"),"100% 사용 · 100km 초과");
   setRule({odometer:7820,oilRule:{km:3000,months:1,alertDays:10,alertKm:300}});
   assert.match(oilMeter().getAttribute("aria-valuetext"),/일 초과$/);
   const data = a.q.get();
   assert(a.q.update({...data,records:data.records.map(r => r.vehicleId === bike.id && r.oilChange ? {...r,date:a.q.today()} : r)}));
   setRule({oilRule:{km:null,months:1,alertDays:10,alertKm:0}});
   const fresh = oilMeter();
-  assert.equal(fresh.value,fresh.max);
+  assert.equal(fresh.value,0);
   assert(fresh.max >= 28 && fresh.max <= 31);
   setRule({oilAuto:false});
   assert.equal(oilMeter(),null);
@@ -185,7 +185,7 @@ test("brand/model, image, maintenance, cost, and schema survive browser reload",
   const car = create(a,"car","제네시스","GV70",70000);
   const bike = create(a,"bike","혼다","레블 1100 DCT SE",8000);
   assert.match(a.q.vehiclesPage(car.id),/assets\/gv70.webp/);
-  assert.match(a.q.vehiclesPage(bike.id),/체인 점검·윤활/);
+  assert.match(a.q.vehiclesPage(bike.id),/체인 윤활/);
   a.q.actions["record-maintenance"](car.id + ":tires");
   field(a,"odometer").value = "69000";
   field(a,"cost").value = "15000";
@@ -342,7 +342,9 @@ test("Rebel 1100 DCT registers ordered maintenance and retains changes across re
     distanceOnly(1000),distanceOnly(12000),none,none,none,both,both,both,distanceOnly(12000),
     both,both,both,both,none,none,none,none,none,none,none,both,both
   ]);
-  assert.match(other.children[0].textContent,/최초 1,000 km/);
+  a.q.actions["view-maintenance"](bike.id + ":rebelInitial");
+  assert.match(a.d.querySelector("#editor").textContent,/최초 1,000 km/);
+  a.q.actions["close-dialog"]();
   assert.match(other.children[2].textContent,/상태 기준/);
   assert.match(other.children[3].textContent,/주행 전/);
   assert.match(other.children[4].textContent,/주행 전/);
@@ -382,7 +384,7 @@ test("Rebel 1100 DCT registers ordered maintenance and retains changes across re
   assert.equal(reloaded.q.maintenanceStatus(saved,"rebelBattery").rule.months,null);
   assert.deepEqual(Array.from(reloaded.q.maintenanceKeys(saved)),Array.from(keys));
   assert.equal(details(reloaded).querySelectorAll(".maintenance-row").length,43);
-  assert.equal(reloaded.q.allSchedules().some(row => row.maintenanceKey === "rebelInitial"),false);
+  assert.equal(reloaded.q.allSchedules().some(row => row.vehicleId === bike.id && row.maintenanceKey === "rebelInitial"),false);
   assert.deepEqual(JSON.parse(JSON.stringify(reloaded.q.get().vehicles.filter(row => row.id !== bike.id))),original.vehicles);
   assert.deepEqual(JSON.parse(JSON.stringify(reloaded.q.get().records.filter(row => row.vehicleId !== bike.id))),original.records);
   reloaded.close();
@@ -417,10 +419,14 @@ test("GV70 gasoline applies the ordered 42-item catalog only to confirmed specif
   ]);
   const keys = Array.from(a.q.maintenanceKeys(vehicle));
   assert.equal(new Set(keys).size,42);
-  assert.match(lists[0].children[4].textContent,/50,000 km.*차고앱 권장/);
-  assert.match(lists[0].children[5].textContent,/50,000 km.*차고앱 권장/);
-  assert.match(lists[1].children[0].textContent,/60,000 km 또는 48개월.*차고앱 권장/);
-  assert.match(lists[0].children[12].textContent,/60,000 km 점검 \/ 120,000 km 교체 \(가혹 조건\)/);
+  for (const [key,expected] of [
+    ["gvFrontTire",/50,000 km.*차고앱 권장/],["gvRearTire",/50,000 km.*차고앱 권장/],
+    ["gvBattery",/60,000 km 또는 48개월.*차고앱 권장/],["gvFrontDiff",/60,000 km 점검 \/ 120,000 km 교체 \(가혹 조건\)/]
+  ]) {
+    a.q.actions["view-maintenance"](vehicle.id + ":" + key);
+    assert.match(a.d.querySelector("#editor").textContent,expected);
+    a.q.actions["close-dialog"]();
+  }
 
   const withoutOptions = {...vehicle,gv70:{engine:"2.5T"}};
   const excluded = ["gvFrontDiff","gvTransfer","gvRotation","gvElsd"];
@@ -483,5 +489,87 @@ test("GV70 first and repeat schedules preserve independent inspection and replac
   assert.equal(reloaded.q.maintenanceStatus(saved,"gvRearDiff","replace").schedule.targetKm,181000);
   assert.deepEqual(JSON.parse(JSON.stringify(reloaded.q.get().records)),JSON.parse(JSON.stringify(a.q.get().records)));
   reloaded.close();
+  a.close();
+});
+
+test("legacy vehicle labels apply presets without changing IDs, mileage, records or custom rules",() => {
+  const sample = app();
+  const old = JSON.parse(JSON.stringify(sample.q.get()));
+  delete old.schemaVersion;
+  const [car,bike] = old.vehicles;
+  Object.assign(car,{name:"Genesis GV70 2.5T",brand:null,model:null,
+    maintenanceRules:{tires:{km:5000,months:null,enabled:true}}});
+  Object.assign(bike,{name:"Honda Rebel 1100 DCT SE",brand:null,model:null,
+    oilRule:{km:3500,months:null,alertKm:300,alertDays:30}});
+  const a = app({data:old});
+  const [savedCar,savedBike] = a.q.get().vehicles;
+  assert.equal(savedCar.gv70.engine,"2.5T");
+  assert.equal(a.q.maintenanceKeys(savedCar).length,38);
+  assert.equal(a.q.maintenanceKeys(savedBike).length,43);
+  assert.equal(a.q.maintenanceKeys({...savedBike,name:"Honda Rebel 1100 Manual"}).includes("rebelDctFilter"),false);
+  assert.equal(a.q.maintenanceKeys({...savedBike,name:"CMX1100D"}).length,43);
+  assert.equal(a.q.maintenanceStatus(savedBike,"oil").rule.km,3500);
+  assert.equal(a.q.maintenanceStatus(savedBike,"rebelChainLube").last.id,"demo-r2");
+  assert.equal(savedCar.maintenanceRules.tires.km,5000);
+  assert.match(a.q.vehiclesPage(savedCar.id),/기존 사용자 설정/);
+  assert(a.q.allSchedules().some(schedule => schedule.vehicleId === savedCar.id && schedule.maintenanceKey === "tires"));
+  assert.deepEqual(JSON.parse(JSON.stringify(a.q.get().records)),old.records);
+  assert.deepEqual(JSON.parse(JSON.stringify(a.q.get().schedules)),old.schedules);
+  assert.deepEqual(Array.from(a.q.get().vehicles,({id,odometer}) => [id,odometer]),old.vehicles.map(({id,odometer}) => [id,odometer]));
+  const restored = a.q.validateBackup(a.q.get());
+  const reloaded = app({data:restored});
+  assert.deepEqual(JSON.parse(JSON.stringify(reloaded.q.get())),JSON.parse(JSON.stringify(restored)));
+  assert.equal(new Set(reloaded.q.maintenanceKeys(reloaded.q.get().vehicles[1])).size,43);
+  reloaded.close();
+  a.close();
+  sample.close();
+});
+
+test("compact maintenance lists open the correct detail and preserve record and interval actions",() => {
+  const a = app();
+  const car = a.q.get().vehicles.find(vehicle => vehicle.model === "GV70");
+  const page = a.d.querySelector("main");
+  page.innerHTML = a.q.vehiclesPage(car.id);
+  page.querySelector(".maintenance-spec button").click();
+  choose(a,"gv70Engine","3.5T");
+  for (const key of ["awd","elsd","rotation"]) field(a,"gv70-" + key).checked = true;
+  submit(a);
+  const renderCar = () => { page.innerHTML = a.q.vehiclesPage(car.id); };
+  renderCar();
+  const [primary,other] = page.querySelectorAll(".maintenance-group");
+  assert.equal(primary.open,true);
+  assert.equal(other.open,false);
+  assert.match(primary.querySelector("summary").textContent,/필수 정비 항목 18/);
+  assert.match(other.querySelector("summary").textContent,/기타 정비 항목 24/);
+  other.querySelector("summary").click();
+  assert.equal(other.open,true);
+  other.querySelector("summary").click();
+  assert.equal(other.open,false);
+  const row = () => page.querySelector('[data-action="view-maintenance"][data-id="' + car.id + ':gvFrontTire"]');
+  assert.match(row().textContent,/정비 기록 없음/);
+  assert.match(row().textContent,/기록 필요/);
+  assert.equal(page.querySelector(".maintenance-row [data-action]"),null);
+  row().click();
+  const editor = a.d.getElementById("editor");
+  assert.match(editor.textContent,/앞 타이어 교체/);
+  assert.match(editor.textContent,/마지막 정비 주행거리/);
+  editor.querySelector('[data-action="record-maintenance"]').click();
+  field(a,"odometer").value = "69000";
+  field(a,"date").value = a.q.today();
+  sendForm(a);
+  submit(a);
+  renderCar();
+  assert.match(row().textContent,/69,000km/);
+  assert.match(row().textContent,/119,000km/);
+  row().click();
+  assert.match(editor.textContent,/정비 이력/);
+  assert.match(editor.textContent,/남은 거리/);
+  editor.querySelector('[data-action="edit-maintenance-rule"]').click();
+  field(a,"km").value = "48000";
+  submit(a);
+  renderCar();
+  assert.match(row().textContent,/117,000km/);
+  page.querySelector(".maintenance-footer button").click();
+  assert.equal(field(a,"vehicle").value,car.id);
   a.close();
 });
